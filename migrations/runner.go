@@ -39,6 +39,6 @@ func run(fn func(*sql.DB) error, pool *pgxpool.Pool) error {
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	return fn(db)
 }
