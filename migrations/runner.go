@@ -27,6 +27,12 @@ func Status(pool *pgxpool.Pool) error {
 	}, pool)
 }
 
+func Reset(pool *pgxpool.Pool) error {
+	return run(func(db *sql.DB) error {
+		return goose.Reset(db, ".")
+	}, pool)
+}
+
 func run(fn func(*sql.DB) error, pool *pgxpool.Pool) error {
 	if pool == nil {
 		return errors.New("nil pool")
