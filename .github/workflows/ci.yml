@@ -1,0 +1,44 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:16
+        env:
+          POSTGRES_USER: peopleos
+          POSTGRES_PASSWORD: peopleos_dev
+          POSTGRES_DB: peopleos
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U peopleos"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://peopleos:peopleos_dev@localhost:5432/peopleos_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Prepare test database
+        run: psql "postgres://peopleos:peopleos_dev@localhost:5432/peopleos?sslmode=disable" -v ON_ERROR_STOP=1 -f docker/postgres/init/01-init.sql
+      - run: go build ./...
+      - run: make test-unit
+      - run: make test-integration
+      - run: make test-isolation
+      - uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.15.0
+      - run: make vuln
+      - uses: gitleaks/gitleaks-action@v2
