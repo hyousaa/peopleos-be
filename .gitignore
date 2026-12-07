@@ -1,0 +1,26 @@
+# Environment and secrets — never commit
+.env
+.env.*
+*.local
+
+# Build / tooling artifacts
+bin/
+dist/
+coverage/
+*.test
+*.out
+
+# Dependencies
+node_modules/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editors
+.vscode/
+.idea/
+*.swp
+
+# Command Code session tooling
+.commandcode/
