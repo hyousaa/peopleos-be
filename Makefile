@@ -1,0 +1,36 @@
+TEST_DATABASE_URL ?= postgres://peopleos:peopleos_dev@localhost:5432/peopleos_test?sslmode=disable
+export TEST_DATABASE_URL
+
+.PHONY: build test-unit test-integration test-isolation db-up db-down migrate-up check lint vuln secrets
+
+build:
+	go build ./...
+
+test-unit:
+	go test ./internal/... ./cmd/... -count=1
+
+test-integration:
+	go test ./tests/integration/... -count=1
+
+test-isolation:
+	go test ./tests/isolation/... -count=1
+
+db-up:
+	docker compose up -d db
+
+db-down:
+	docker compose down
+
+migrate-up:
+	go run ./cmd/migrate up
+
+lint:
+	golangci-lint run ./...
+
+vuln:
+	go run golang.org/x/vuln/cmd/govulncheck@v1.1.3 ./...
+
+secrets:
+	./scripts/check-secrets.sh
+
+check: build test-unit test-integration test-isolation lint vuln secrets
