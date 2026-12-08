@@ -47,11 +47,15 @@ func (s *LoginService) Login(ctx context.Context, q database.Querier, email, pas
 	now := s.clock.Now()
 
 	if user.LockedUntil != nil && now.Before(*user.LockedUntil) {
-		s.audit(ctx, q, user, "auth.account_locked", requestID, ip)
+		if err := s.audit(ctx, q, user, "auth.account_locked", requestID, ip); err != nil {
+			return "", domain.User{}, err
+		}
 		return "", domain.User{}, domain.ErrInvalidCredentials
 	}
 	if user.State != "active" {
-		s.audit(ctx, q, user, "auth.login_failed", requestID, ip)
+		if err := s.audit(ctx, q, user, "auth.login_failed", requestID, ip); err != nil {
+			return "", domain.User{}, err
+		}
 		return "", domain.User{}, domain.ErrInvalidCredentials
 	}
 
@@ -71,7 +75,9 @@ func (s *LoginService) Login(ctx context.Context, q database.Querier, email, pas
 		if err := s.users.UpdateLoginState(ctx, q, user.TenantID, user.ID, failures, lockedUntil); err != nil {
 			return "", domain.User{}, err
 		}
-		s.audit(ctx, q, user, action, requestID, ip)
+		if err := s.audit(ctx, q, user, action, requestID, ip); err != nil {
+			return "", domain.User{}, err
+		}
 		return "", domain.User{}, domain.ErrInvalidCredentials
 	}
 
@@ -84,14 +90,16 @@ func (s *LoginService) Login(ctx context.Context, q database.Querier, email, pas
 	if err != nil {
 		return "", domain.User{}, err
 	}
-	s.audit(ctx, q, user, "auth.login", requestID, ip)
+	if err := s.audit(ctx, q, user, "auth.login", requestID, ip); err != nil {
+		return "", domain.User{}, err
+	}
 	return raw, user, nil
 }
 
-func (s *LoginService) audit(ctx context.Context, q database.Querier, user domain.User, action, requestID string, ip net.IP) {
+func (s *LoginService) audit(ctx context.Context, q database.Querier, user domain.User, action, requestID string, ip net.IP) error {
 	actor := user.ID
 	entity := user.ID
-	_ = s.auditor.Write(ctx, q, auditdomain.Event{
+	return s.auditor.Write(ctx, q, auditdomain.Event{
 		TenantID:    user.TenantID,
 		ActorUserID: &actor,
 		Action:      action,
