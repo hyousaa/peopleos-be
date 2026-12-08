@@ -78,7 +78,6 @@ func NewDependencies(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool)
 		lockout = 15 * time.Minute
 	}
 	login := usecase.NewLoginService(users, sessions, identitypassword.NewArgon2id(), auditpostgres.NewWriter(clk), clk, maxFailures, lockout)
-	me := usecase.NewMeService(users)
 	resetTTL := cfg.ResetTokenTTL
 	if resetTTL == 0 {
 		resetTTL = 30 * time.Minute
@@ -87,6 +86,7 @@ func NewDependencies(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool)
 	tx := database.NewTransactor(pool)
 	checker := authpostgres.NewPermissionChecker(pool)
 	roleReader := authpostgres.NewRoleReader(pool)
+	me := usecase.NewMeService(users, roleReader)
 	userAdmin := usecase.NewUserService(users, roleReader, identitypostgres.NewEmployeeRepository(), identitypassword.NewArgon2id(), sessions, auditpostgres.NewWriter(clk), tx)
 	roles := authusecase.NewRoleService(authpostgres.NewRoleRepository(), auditpostgres.NewWriter(clk), tx)
 	roleHandler := rolehttp.NewHandler(roles)

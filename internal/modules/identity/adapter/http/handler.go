@@ -139,7 +139,7 @@ func (h *Handler) ListUsers(c *gin.Context) {
 	}
 	data := make([]UserListItem, 0, len(users))
 	for _, user := range users {
-		data = append(data, UserListItem{ID: user.ID, Email: user.Email, State: user.State, EmployeeID: user.EmployeeID, Roles: user.Roles})
+		data = append(data, UserListItem{ID: user.ID, Email: user.Email, State: user.State, EmployeeID: user.EmployeeID, Roles: RoleSummaries(user.Roles)})
 	}
 	c.JSON(http.StatusOK, UserListResponse{Data: data, Meta: Meta{Page: page, PerPage: perPage, Total: total}})
 }
@@ -177,7 +177,7 @@ func (h *Handler) CreateUser(c *gin.Context) {
 		httpx.WriteError(c, 500, "INTERNAL", "internal error")
 		return
 	}
-	c.JSON(http.StatusCreated, UserListItem{ID: user.ID, Email: user.Email, State: user.State, EmployeeID: user.EmployeeID, Roles: []domain.RoleSummary{}})
+	c.JSON(http.StatusCreated, UserListItem{ID: user.ID, Email: user.Email, State: user.State, EmployeeID: user.EmployeeID, Roles: []RoleSummaryDTO{}})
 }
 
 func (h *Handler) UpdateUser(c *gin.Context) {
@@ -224,7 +224,7 @@ func (h *Handler) UpdateUser(c *gin.Context) {
 		httpx.WriteError(c, 500, "INTERNAL", "internal error")
 		return
 	}
-	c.JSON(http.StatusOK, UserListItem{ID: view.ID, Email: view.Email, State: view.State, EmployeeID: view.EmployeeID, Roles: view.Roles})
+	c.JSON(http.StatusOK, UserListItem{ID: view.ID, Email: view.Email, State: view.State, EmployeeID: view.EmployeeID, Roles: RoleSummaries(view.Roles)})
 }
 
 func (h *Handler) ConfirmReset(c *gin.Context) {

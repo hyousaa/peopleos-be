@@ -11,13 +11,19 @@ type LoginRequest struct {
 	Password string `json:"password" binding:"required"`
 }
 
+type RoleSummaryDTO struct {
+	ID    uuid.UUID `json:"id"`
+	Name  string    `json:"name"`
+	Scope string    `json:"scope"`
+}
+
 type UserDTO struct {
-	ID          uuid.UUID            `json:"id"`
-	Email       string               `json:"email"`
-	TenantID    uuid.UUID            `json:"tenant_id"`
-	State       string               `json:"state"`
-	Roles       []domain.RoleSummary `json:"roles"`
-	Permissions []string             `json:"permissions"`
+	ID          uuid.UUID        `json:"id"`
+	Email       string           `json:"email"`
+	TenantID    uuid.UUID        `json:"tenant_id"`
+	State       string           `json:"state"`
+	Roles       []RoleSummaryDTO `json:"roles"`
+	Permissions []string         `json:"permissions"`
 }
 
 type LoginResponse struct {
@@ -37,11 +43,11 @@ type CreateUserRequest struct {
 }
 
 type UserListItem struct {
-	ID         uuid.UUID            `json:"id"`
-	Email      string               `json:"email"`
-	State      string               `json:"state"`
-	EmployeeID *uuid.UUID           `json:"employee_id"`
-	Roles      []domain.RoleSummary `json:"roles"`
+	ID         uuid.UUID        `json:"id"`
+	Email      string           `json:"email"`
+	State      string           `json:"state"`
+	EmployeeID *uuid.UUID       `json:"employee_id"`
+	Roles      []RoleSummaryDTO `json:"roles"`
 }
 
 type Meta struct {
@@ -70,11 +76,20 @@ type ResetConfirmRequest struct {
 }
 
 func userDTO(id, tenantID uuid.UUID, email, state string, roles []domain.RoleSummary, permissions []string) UserDTO {
-	if roles == nil {
-		roles = []domain.RoleSummary{}
+	result := RoleSummaries(roles)
+	if result == nil {
+		result = []RoleSummaryDTO{}
 	}
 	if permissions == nil {
 		permissions = []string{}
 	}
-	return UserDTO{ID: id, TenantID: tenantID, Email: email, State: state, Roles: roles, Permissions: permissions}
+	return UserDTO{ID: id, TenantID: tenantID, Email: email, State: state, Roles: result, Permissions: permissions}
+}
+
+func RoleSummaries(roles []domain.RoleSummary) []RoleSummaryDTO {
+	result := make([]RoleSummaryDTO, 0, len(roles))
+	for _, role := range roles {
+		result = append(result, RoleSummaryDTO{ID: role.ID, Name: role.Name, Scope: role.Scope})
+	}
+	return result
 }
