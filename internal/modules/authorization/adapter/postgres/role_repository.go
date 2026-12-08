@@ -51,6 +51,11 @@ func (r *RoleRepository) Update(ctx context.Context, q database.Querier, tenantI
 	return err
 }
 
+func (r *RoleRepository) Rename(ctx context.Context, q database.Querier, tenantID, id uuid.UUID, name string) error {
+	_, err := q.Exec(ctx, `UPDATE roles SET name = $1 WHERE tenant_id = $2 AND id = $3`, name, tenantID, id)
+	return err
+}
+
 func (r *RoleRepository) Delete(ctx context.Context, q database.Querier, tenantID, id uuid.UUID) error {
 	_, err := q.Exec(ctx, `DELETE FROM roles WHERE tenant_id = $1 AND id = $2`, tenantID, id)
 	return err

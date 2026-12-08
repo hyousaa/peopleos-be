@@ -14,6 +14,7 @@ type RoleRepository interface {
 	Get(ctx context.Context, q database.Querier, tenantID, id uuid.UUID) (domain.Role, error)
 	Create(ctx context.Context, q database.Querier, role domain.Role) error
 	Update(ctx context.Context, q database.Querier, tenantID, id uuid.UUID, isActive bool) error
+	Rename(ctx context.Context, q database.Querier, tenantID, id uuid.UUID, name string) error
 	Delete(ctx context.Context, q database.Querier, tenantID, id uuid.UUID) error
 	ReplacePermissions(ctx context.Context, q database.Querier, tenantID, id uuid.UUID, permissionIDs []uuid.UUID) error
 	PermissionsForRole(ctx context.Context, q database.Querier, tenantID, id uuid.UUID) ([]string, error)

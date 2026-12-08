@@ -9,6 +9,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	auditpostgres "github.com/hyousaa/peopleos-be/internal/modules/audit/adapter/postgres"
+	rolehttp "github.com/hyousaa/peopleos-be/internal/modules/authorization/adapter/http"
+	authpostgres "github.com/hyousaa/peopleos-be/internal/modules/authorization/adapter/postgres"
+	authport "github.com/hyousaa/peopleos-be/internal/modules/authorization/port"
+	authusecase "github.com/hyousaa/peopleos-be/internal/modules/authorization/usecase"
 	httpadapter "github.com/hyousaa/peopleos-be/internal/modules/identity/adapter/http"
 	identitypassword "github.com/hyousaa/peopleos-be/internal/modules/identity/adapter/password"
 	identitypostgres "github.com/hyousaa/peopleos-be/internal/modules/identity/adapter/postgres"
@@ -29,6 +33,9 @@ type Dependencies struct {
 	Me            *usecase.MeService
 	Reset         *usecase.ResetService
 	Handler       *httpadapter.Handler
+	Checker       authport.PermissionChecker
+	Roles         *authusecase.RoleService
+	RoleHandler   *rolehttp.Handler
 	Authenticator SessionAuthenticator
 }
 
@@ -77,6 +84,9 @@ func NewDependencies(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool)
 	}
 	resets := usecase.NewResetService(users, identitypostgres.NewResetRepository(), identitypassword.NewArgon2id(), sessions, auditpostgres.NewWriter(clk), clk, resetTTL)
 	tx := database.NewTransactor(pool)
+	checker := authpostgres.NewPermissionChecker(pool)
+	roles := authusecase.NewRoleService(authpostgres.NewRoleRepository(), auditpostgres.NewWriter(clk), tx)
+	roleHandler := rolehttp.NewHandler(roles)
 	cookieName := cfg.SessionCookieName
 	if cookieName == "" {
 		cookieName = "peopleos_session"
@@ -92,6 +102,9 @@ func NewDependencies(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool)
 		Me:            me,
 		Reset:         resets,
 		Handler:       httpadapter.NewHandler(login, sessions, me, resets, tx, pool, cfg),
+		Checker:       checker,
+		Roles:         roles,
+		RoleHandler:   roleHandler,
 		Authenticator: sessionAuthenticator{sessions: sessions, db: pool, cookieName: cookieName},
 	}
 }
@@ -105,5 +118,8 @@ func NewAPIRouter(deps *Dependencies) *gin.Engine {
 	api.POST("/auth/password-reset", deps.Handler.RequestReset)
 	api.POST("/auth/password-reset/confirm", deps.Handler.ConfirmReset)
 	api.GET("/me", RequireSession(deps.Authenticator), deps.Handler.Me)
+	api.POST("/roles", RequireSession(deps.Authenticator), RequirePermission(deps.Checker, "role:create"), deps.RoleHandler.Create)
+	api.PATCH("/roles/:id", RequireSession(deps.Authenticator), RequirePermission(deps.Checker, "role:update"), deps.RoleHandler.Update)
+	api.DELETE("/roles/:id", RequireSession(deps.Authenticator), RequirePermission(deps.Checker, "role:update"), deps.RoleHandler.Delete)
 	return r
 }
