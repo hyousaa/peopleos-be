@@ -31,7 +31,7 @@ func main() {
 
 	server := &http.Server{
 		Addr:    cfg.HTTPAddr,
-		Handler: app.NewRouter(cfg, logger),
+		Handler: app.NewAPIRouter(app.NewDependencies(cfg, logger, pool)),
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()

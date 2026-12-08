@@ -19,6 +19,20 @@ type Harness struct {
 	DBURL string
 }
 
+func ResetDatabase(pool *pgxpool.Pool) error {
+	if err := migrations.Reset(pool); err != nil {
+		return err
+	}
+	return migrations.Up(pool)
+}
+
+func TestDBURL() string {
+	if v := os.Getenv("TEST_DATABASE_URL"); v != "" {
+		return v
+	}
+	return defaultDBURL
+}
+
 func New(t *testing.T) *Harness {
 	t.Helper()
 	if testing.Short() {

@@ -5,8 +5,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"log/slog"
 	"io"
+	"log/slog"
 
 	"github.com/hyousaa/peopleos-be/internal/platform/config"
 )
