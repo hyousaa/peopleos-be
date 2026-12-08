@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"github.com/hyousaa/peopleos-be/internal/platform/httpx"
 	"github.com/hyousaa/peopleos-be/internal/platform/requestctx"
@@ -36,6 +37,33 @@ func RequireSession(authenticator SessionAuthenticator) gin.HandlerFunc {
 			return
 		}
 		c.Request = c.Request.WithContext(requestctx.Set(c.Request.Context(), principal))
+		c.Next()
+	}
+}
+
+type PermissionChecker interface {
+	PermissionsForUser(ctx context.Context, tenantID, userID uuid.UUID) (map[string]struct{}, error)
+}
+
+func RequirePermission(checker PermissionChecker, key string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		principal, ok := requestctx.Get(c.Request.Context())
+		if !ok {
+			httpx.WriteError(c, 401, "UNAUTHENTICATED", "authentication required")
+			c.Abort()
+			return
+		}
+		permissions, err := checker.PermissionsForUser(c.Request.Context(), principal.TenantID, principal.UserID)
+		if err != nil {
+			httpx.WriteError(c, 500, "INTERNAL", "internal error")
+			c.Abort()
+			return
+		}
+		if _, granted := permissions[key]; !granted {
+			httpx.WriteError(c, 403, "FORBIDDEN", "permission denied")
+			c.Abort()
+			return
+		}
 		c.Next()
 	}
 }
