@@ -16,10 +16,17 @@ func TestMigrateUpIsRepeatable(t *testing.T) {
 		t.Fatalf("second run: %v", err)
 	}
 	var version int64
-	if err := h.Pool.QueryRow(context.Background(), `SELECT version_id FROM goose_db_version WHERE is_applied ORDER BY id DESC LIMIT 1`).Scan(&version); err != nil {
+	if err := h.Pool.QueryRow(context.Background(), `SELECT version_id FROM goose_db_version WHERE is_applied ORDER BY version_id DESC LIMIT 1`).Scan(&version); err != nil {
 		t.Fatal(err)
 	}
-	if version != 1 {
-		t.Fatalf("version = %d", version)
+	if version < 1 {
+		t.Fatalf("no migration applied: version = %d", version)
+	}
+	var applied int
+	if err := h.Pool.QueryRow(context.Background(), `SELECT count(*) FROM goose_db_version WHERE is_applied AND version_id = $1`, version).Scan(&applied); err != nil {
+		t.Fatal(err)
+	}
+	if applied != 1 {
+		t.Fatalf("version %d applied %d times", version, applied)
 	}
 }

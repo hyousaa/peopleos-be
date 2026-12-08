@@ -33,6 +33,9 @@ func New(t *testing.T) *Harness {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
+	if err := migrations.Reset(pool); err != nil {
+		t.Fatal(err)
+	}
 	if err := migrations.Up(pool); err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +47,8 @@ func (h *Harness) Reset(t *testing.T) {
 	ctx := context.Background()
 	rows, err := h.Pool.Query(ctx, `
 		SELECT tablename FROM pg_tables
-		WHERE schemaname = 'public' AND tablename <> 'goose_db_version'
+		WHERE schemaname = 'public'
+		  AND tablename NOT IN ('goose_db_version', 'permissions')
 	`)
 	if err != nil {
 		t.Fatal(err)
