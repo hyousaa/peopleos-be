@@ -20,6 +20,15 @@ type User struct {
 	LockedUntil  *time.Time
 }
 
+type PasswordReset struct {
+	ID        uuid.UUID
+	TenantID  uuid.UUID
+	UserID    uuid.UUID
+	TokenHash []byte
+	ExpiresAt time.Time
+	UsedAt    *time.Time
+}
+
 type RoleSummary struct {
 	ID    uuid.UUID
 	Name  string

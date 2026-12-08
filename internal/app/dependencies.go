@@ -27,6 +27,7 @@ type Dependencies struct {
 	Login         *usecase.LoginService
 	Sessions      *usecase.SessionService
 	Me            *usecase.MeService
+	Reset         *usecase.ResetService
 	Handler       *httpadapter.Handler
 	Authenticator SessionAuthenticator
 }
@@ -70,6 +71,11 @@ func NewDependencies(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool)
 	}
 	login := usecase.NewLoginService(users, sessions, identitypassword.NewArgon2id(), auditpostgres.NewWriter(clk), clk, maxFailures, lockout)
 	me := usecase.NewMeService(users)
+	resetTTL := cfg.ResetTokenTTL
+	if resetTTL == 0 {
+		resetTTL = 30 * time.Minute
+	}
+	resets := usecase.NewResetService(users, identitypostgres.NewResetRepository(), identitypassword.NewArgon2id(), sessions, auditpostgres.NewWriter(clk), clk, resetTTL)
 	tx := database.NewTransactor(pool)
 	cookieName := cfg.SessionCookieName
 	if cookieName == "" {
@@ -84,7 +90,8 @@ func NewDependencies(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool)
 		Login:         login,
 		Sessions:      sessions,
 		Me:            me,
-		Handler:       httpadapter.NewHandler(login, sessions, me, tx, pool, cfg),
+		Reset:         resets,
+		Handler:       httpadapter.NewHandler(login, sessions, me, resets, tx, pool, cfg),
 		Authenticator: sessionAuthenticator{sessions: sessions, db: pool, cookieName: cookieName},
 	}
 }
@@ -95,6 +102,8 @@ func NewAPIRouter(deps *Dependencies) *gin.Engine {
 	api := r.Group("/api/v1")
 	api.POST("/auth/login", deps.Handler.Login)
 	api.POST("/auth/logout", RequireSession(deps.Authenticator), deps.Handler.Logout)
+	api.POST("/auth/password-reset", deps.Handler.RequestReset)
+	api.POST("/auth/password-reset/confirm", deps.Handler.ConfirmReset)
 	api.GET("/me", RequireSession(deps.Authenticator), deps.Handler.Me)
 	return r
 }

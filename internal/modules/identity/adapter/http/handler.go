@@ -20,13 +20,14 @@ type Handler struct {
 	login    *usecase.LoginService
 	sessions *usecase.SessionService
 	me       *usecase.MeService
+	resets   *usecase.ResetService
 	tx       database.Transactor
 	db       database.Querier
 	cfg      config.Config
 }
 
-func NewHandler(login *usecase.LoginService, sessions *usecase.SessionService, me *usecase.MeService, tx database.Transactor, db database.Querier, cfg config.Config) *Handler {
-	return &Handler{login: login, sessions: sessions, me: me, tx: tx, db: db, cfg: cfg}
+func NewHandler(login *usecase.LoginService, sessions *usecase.SessionService, me *usecase.MeService, resets *usecase.ResetService, tx database.Transactor, db database.Querier, cfg config.Config) *Handler {
+	return &Handler{login: login, sessions: sessions, me: me, resets: resets, tx: tx, db: db, cfg: cfg}
 }
 
 func (h *Handler) Login(c *gin.Context) {
@@ -81,4 +82,51 @@ func (h *Handler) Me(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, userDTO(view.ID, view.TenantID, view.Email, view.State, view.Roles, view.Permissions))
+}
+
+func (h *Handler) RequestReset(c *gin.Context) {
+	var req ResetIssueRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpx.WriteError(c, http.StatusBadRequest, "INVALID_REQUEST", "email is required")
+		return
+	}
+	var token string
+	var issued bool
+	err := h.tx.WithinTx(c.Request.Context(), func(q database.Querier) error {
+		var issueErr error
+		token, issued, issueErr = h.resets.Issue(c.Request.Context(), q, req.Email, c.GetString("request_id"), net.ParseIP(c.ClientIP()))
+		return issueErr
+	})
+	if err != nil {
+		httpx.WriteError(c, http.StatusInternalServerError, "INTERNAL", "internal error")
+		return
+	}
+	body := ResetIssueResponse{Status: "accepted"}
+	if issued && h.cfg.ExposeResetToken {
+		body.ResetToken = token
+	}
+	c.JSON(http.StatusAccepted, body)
+}
+
+func (h *Handler) ConfirmReset(c *gin.Context) {
+	var req ResetConfirmRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpx.WriteError(c, http.StatusBadRequest, "INVALID_REQUEST", "token and new_password are required")
+		return
+	}
+	err := h.tx.WithinTx(c.Request.Context(), func(q database.Querier) error {
+		return h.resets.Confirm(c.Request.Context(), q, req.Token, req.NewPassword, c.GetString("request_id"))
+	})
+	switch {
+	case errors.Is(err, domain.ErrWeakPassword):
+		httpx.WriteError(c, http.StatusUnprocessableEntity, "WEAK_PASSWORD", "password does not meet the policy")
+		return
+	case errors.Is(err, domain.ErrInvalidResetToken):
+		httpx.WriteError(c, http.StatusBadRequest, "INVALID_RESET_TOKEN", "invalid or expired reset token")
+		return
+	case err != nil:
+		httpx.WriteError(c, http.StatusInternalServerError, "INTERNAL", "internal error")
+		return
+	}
+	c.Status(http.StatusNoContent)
 }

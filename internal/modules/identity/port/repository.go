@@ -22,6 +22,13 @@ type UserReader interface {
 	Get(ctx context.Context, q database.Querier, tenantID, userID uuid.UUID) (domain.User, error)
 }
 
+type ResetRepository interface {
+	Create(ctx context.Context, q database.Querier, reset domain.PasswordReset) error
+	FindByTokenHash(ctx context.Context, q database.Querier, hash []byte) (domain.PasswordReset, error)
+	MarkUsed(ctx context.Context, q database.Querier, id uuid.UUID, at time.Time) error
+	DeleteUnusedForUser(ctx context.Context, q database.Querier, tenantID, userID uuid.UUID) error
+}
+
 type UserRepository interface {
 	UserReader
 	FindByEmail(ctx context.Context, q database.Querier, email string) ([]domain.User, error)

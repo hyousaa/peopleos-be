@@ -24,6 +24,20 @@ type LoginResponse struct {
 	User UserDTO `json:"user"`
 }
 
+type ResetIssueRequest struct {
+	Email string `json:"email" binding:"required"`
+}
+
+type ResetIssueResponse struct {
+	Status     string `json:"status"`
+	ResetToken string `json:"reset_token,omitempty"`
+}
+
+type ResetConfirmRequest struct {
+	Token       string `json:"token" binding:"required"`
+	NewPassword string `json:"new_password" binding:"required"`
+}
+
 func userDTO(id, tenantID uuid.UUID, email, state string, roles []domain.RoleSummary, permissions []string) UserDTO {
 	if roles == nil {
 		roles = []domain.RoleSummary{}
