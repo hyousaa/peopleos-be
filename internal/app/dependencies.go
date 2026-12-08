@@ -9,6 +9,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	auditpostgres "github.com/hyousaa/peopleos-be/internal/modules/audit/adapter/postgres"
+	rolehttp "github.com/hyousaa/peopleos-be/internal/modules/authorization/adapter/http"
+	authpostgres "github.com/hyousaa/peopleos-be/internal/modules/authorization/adapter/postgres"
+	authport "github.com/hyousaa/peopleos-be/internal/modules/authorization/port"
+	authusecase "github.com/hyousaa/peopleos-be/internal/modules/authorization/usecase"
 	httpadapter "github.com/hyousaa/peopleos-be/internal/modules/identity/adapter/http"
 	identitypassword "github.com/hyousaa/peopleos-be/internal/modules/identity/adapter/password"
 	identitypostgres "github.com/hyousaa/peopleos-be/internal/modules/identity/adapter/postgres"
@@ -28,7 +32,11 @@ type Dependencies struct {
 	Sessions      *usecase.SessionService
 	Me            *usecase.MeService
 	Reset         *usecase.ResetService
+	UserAdmin     *usecase.UserService
 	Handler       *httpadapter.Handler
+	Checker       authport.PermissionChecker
+	Roles         *authusecase.RoleService
+	RoleHandler   *rolehttp.Handler
 	Authenticator SessionAuthenticator
 }
 
@@ -70,13 +78,18 @@ func NewDependencies(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool)
 		lockout = 15 * time.Minute
 	}
 	login := usecase.NewLoginService(users, sessions, identitypassword.NewArgon2id(), auditpostgres.NewWriter(clk), clk, maxFailures, lockout)
-	me := usecase.NewMeService(users)
 	resetTTL := cfg.ResetTokenTTL
 	if resetTTL == 0 {
 		resetTTL = 30 * time.Minute
 	}
 	resets := usecase.NewResetService(users, identitypostgres.NewResetRepository(), identitypassword.NewArgon2id(), sessions, auditpostgres.NewWriter(clk), clk, resetTTL)
 	tx := database.NewTransactor(pool)
+	checker := authpostgres.NewPermissionChecker(pool)
+	roleReader := authpostgres.NewRoleReader(pool)
+	me := usecase.NewMeService(users, roleReader)
+	userAdmin := usecase.NewUserService(users, roleReader, identitypostgres.NewEmployeeRepository(), identitypassword.NewArgon2id(), sessions, auditpostgres.NewWriter(clk), tx)
+	roles := authusecase.NewRoleService(authpostgres.NewRoleRepository(), auditpostgres.NewWriter(clk), tx)
+	roleHandler := rolehttp.NewHandler(roles)
 	cookieName := cfg.SessionCookieName
 	if cookieName == "" {
 		cookieName = "peopleos_session"
@@ -91,7 +104,11 @@ func NewDependencies(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool)
 		Sessions:      sessions,
 		Me:            me,
 		Reset:         resets,
-		Handler:       httpadapter.NewHandler(login, sessions, me, resets, tx, pool, cfg),
+		UserAdmin:     userAdmin,
+		Handler:       httpadapter.NewHandler(login, sessions, me, resets, userAdmin, checker, tx, pool, cfg),
+		Checker:       checker,
+		Roles:         roles,
+		RoleHandler:   roleHandler,
 		Authenticator: sessionAuthenticator{sessions: sessions, db: pool, cookieName: cookieName},
 	}
 }
@@ -105,5 +122,13 @@ func NewAPIRouter(deps *Dependencies) *gin.Engine {
 	api.POST("/auth/password-reset", deps.Handler.RequestReset)
 	api.POST("/auth/password-reset/confirm", deps.Handler.ConfirmReset)
 	api.GET("/me", RequireSession(deps.Authenticator), deps.Handler.Me)
+	api.POST("/roles", RequireSession(deps.Authenticator), RequirePermission(deps.Checker, "role:create"), deps.RoleHandler.Create)
+	api.PATCH("/roles/:id", RequireSession(deps.Authenticator), RequirePermission(deps.Checker, "role:update"), deps.RoleHandler.Update)
+	api.DELETE("/roles/:id", RequireSession(deps.Authenticator), RequirePermission(deps.Checker, "role:update"), deps.RoleHandler.Delete)
+	api.PUT("/roles/:id/permissions", RequireSession(deps.Authenticator), RequirePermission(deps.Checker, "role:update"), deps.RoleHandler.ReplacePermissions)
+	api.GET("/permissions", RequireSession(deps.Authenticator), RequirePermission(deps.Checker, "role:read"), deps.RoleHandler.Permissions)
+	api.GET("/users", RequireSession(deps.Authenticator), RequirePermission(deps.Checker, "user:read"), deps.Handler.ListUsers)
+	api.POST("/users", RequireSession(deps.Authenticator), RequirePermission(deps.Checker, "user:create"), deps.Handler.CreateUser)
+	api.PATCH("/users/:id", RequireSession(deps.Authenticator), RequirePermission(deps.Checker, "user:update"), deps.Handler.UpdateUser)
 	return r
 }

@@ -38,4 +38,5 @@ type UserRepository interface {
 	List(ctx context.Context, q database.Querier, tenantID uuid.UUID, limit, offset int) ([]domain.User, int, error)
 	CountLinkedEmployees(ctx context.Context, q database.Querier, tenantID, userID uuid.UUID) (int, error)
 	UpdateLoginState(ctx context.Context, q database.Querier, tenantID, userID uuid.UUID, failures int, lockedUntil *time.Time) error
+	ReplaceRoles(ctx context.Context, q database.Querier, tenantID, userID uuid.UUID, roleIDs []uuid.UUID) error
 }

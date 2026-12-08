@@ -18,13 +18,14 @@ func NewUserRepository() *UserRepository {
 	return &UserRepository{}
 }
 
-const userColumns = `id, tenant_id, email, password_hash, state::text, failed_logins, locked_until`
+const userColumns = `id, tenant_id, email, password_hash, state::text, failed_logins, locked_until,
+	(SELECT e.id FROM employees e WHERE e.user_id = users.id AND e.tenant_id = users.tenant_id LIMIT 1)`
 
 func scanUser(row pgx.Row) (domain.User, error) {
 	var user domain.User
-	err := row.Scan(&user.ID, &user.TenantID, &user.Email, &user.PasswordHash, &user.State, &user.FailedLogins, &user.LockedUntil)
+	err := row.Scan(&user.ID, &user.TenantID, &user.Email, &user.PasswordHash, &user.State, &user.FailedLogins, &user.LockedUntil, &user.EmployeeID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return domain.User{}, errors.New("user not found")
+		return domain.User{}, domain.ErrUserNotFound
 	}
 	return user, err
 }
@@ -98,4 +99,16 @@ func (r *UserRepository) CountLinkedEmployees(ctx context.Context, q database.Qu
 func (r *UserRepository) UpdateLoginState(ctx context.Context, q database.Querier, tenantID, userID uuid.UUID, failures int, lockedUntil *time.Time) error {
 	_, err := q.Exec(ctx, `UPDATE users SET failed_logins = $1, locked_until = $2, updated_at = now() WHERE tenant_id = $3 AND id = $4`, failures, lockedUntil, tenantID, userID)
 	return err
+}
+
+func (r *UserRepository) ReplaceRoles(ctx context.Context, q database.Querier, tenantID, userID uuid.UUID, roleIDs []uuid.UUID) error {
+	if _, err := q.Exec(ctx, `DELETE FROM user_roles WHERE tenant_id = $1 AND user_id = $2`, tenantID, userID); err != nil {
+		return err
+	}
+	for _, roleID := range roleIDs {
+		if _, err := q.Exec(ctx, `INSERT INTO user_roles (tenant_id, user_id, role_id) VALUES ($1, $2, $3)`, tenantID, userID, roleID); err != nil {
+			return err
+		}
+	}
+	return nil
 }

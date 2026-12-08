@@ -56,6 +56,9 @@ func (r *fakeUserRepo) List(context.Context, database.Querier, uuid.UUID, int, i
 func (r *fakeUserRepo) CountLinkedEmployees(context.Context, database.Querier, uuid.UUID, uuid.UUID) (int, error) {
 	return 0, nil
 }
+func (r *fakeUserRepo) ReplaceRoles(context.Context, database.Querier, uuid.UUID, uuid.UUID, []uuid.UUID) error {
+	return nil
+}
 func (r *fakeUserRepo) UpdateLoginState(_ context.Context, _ database.Querier, _ uuid.UUID, userID uuid.UUID, failures int, locked *time.Time) error {
 	r.failureCalls++
 	r.failures = failures

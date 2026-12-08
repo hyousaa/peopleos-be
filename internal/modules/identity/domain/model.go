@@ -15,6 +15,7 @@ type User struct {
 	TenantID     uuid.UUID
 	Email        string
 	PasswordHash string
+	EmployeeID   *uuid.UUID
 	State        string
 	FailedLogins int
 	LockedUntil  *time.Time
@@ -30,9 +31,10 @@ type PasswordReset struct {
 }
 
 type RoleSummary struct {
-	ID    uuid.UUID
-	Name  string
-	Scope string
+	ID       uuid.UUID
+	Name     string
+	Scope    string
+	IsActive bool
 }
 
 type Session struct {

@@ -21,10 +21,11 @@ type MeView struct {
 
 type MeService struct {
 	users port.UserRepository
+	roles port.RoleReader
 }
 
-func NewMeService(users port.UserRepository) *MeService {
-	return &MeService{users: users}
+func NewMeService(users port.UserRepository, roles port.RoleReader) *MeService {
+	return &MeService{users: users, roles: roles}
 }
 
 func (s *MeService) Get(ctx context.Context, q database.Querier, tenantID, userID uuid.UUID) (MeView, error) {
@@ -32,12 +33,26 @@ func (s *MeService) Get(ctx context.Context, q database.Querier, tenantID, userI
 	if err != nil {
 		return MeView{}, err
 	}
+	roles, err := s.roles.RolesForUser(ctx, tenantID, userID)
+	if err != nil {
+		return MeView{}, err
+	}
+	permissions, err := s.roles.PermissionsForUser(ctx, tenantID, userID)
+	if err != nil {
+		return MeView{}, err
+	}
+	if roles == nil {
+		roles = []domain.RoleSummary{}
+	}
+	if permissions == nil {
+		permissions = []string{}
+	}
 	return MeView{
 		ID:          user.ID,
 		TenantID:    user.TenantID,
 		Email:       user.Email,
 		State:       user.State,
-		Roles:       []domain.RoleSummary{},
-		Permissions: []string{},
+		Roles:       roles,
+		Permissions: permissions,
 	}, nil
 }
