@@ -1,6 +1,7 @@
 # Environment and secrets — never commit
 .env
 .env.*
+!.env.example
 *.local
 
 # Build / tooling artifacts

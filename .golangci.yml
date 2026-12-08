@@ -1,0 +1,30 @@
+version: "2"
+linters:
+  default: standard
+  enable:
+    - depguard
+  settings:
+    depguard:
+      rules:
+        domain-layer:
+          files:
+            - "**/internal/modules/*/domain/**"
+          deny:
+            - pkg: github.com/gin-gonic/gin
+              desc: domain must not depend on HTTP
+            - pkg: github.com/jackc/pgx/v5
+              desc: domain must not depend on the database
+        usecase-layer:
+          files:
+            - "**/internal/modules/*/usecase/**"
+          deny:
+            - pkg: github.com/gin-gonic/gin
+              desc: usecase must not depend on HTTP
+            - pkg: github.com/jackc/pgx/v5
+              desc: usecase must not depend on the database
+            - pkg: github.com/hyousaa/peopleos-be/internal/modules/identity/adapter
+              desc: usecase must reach adapters only through ports
+            - pkg: github.com/hyousaa/peopleos-be/internal/modules/authorization/adapter
+              desc: usecase must reach adapters only through ports
+            - pkg: github.com/hyousaa/peopleos-be/internal/modules/audit/adapter
+              desc: usecase must reach adapters only through ports
