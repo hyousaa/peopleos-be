@@ -4,9 +4,11 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"github.com/hyousaa/peopleos-be/internal/modules/identity/domain"
 	"github.com/hyousaa/peopleos-be/internal/modules/identity/usecase"
@@ -21,13 +23,14 @@ type Handler struct {
 	sessions *usecase.SessionService
 	me       *usecase.MeService
 	resets   *usecase.ResetService
+	users    *usecase.UserService
 	tx       database.Transactor
 	db       database.Querier
 	cfg      config.Config
 }
 
-func NewHandler(login *usecase.LoginService, sessions *usecase.SessionService, me *usecase.MeService, resets *usecase.ResetService, tx database.Transactor, db database.Querier, cfg config.Config) *Handler {
-	return &Handler{login: login, sessions: sessions, me: me, resets: resets, tx: tx, db: db, cfg: cfg}
+func NewHandler(login *usecase.LoginService, sessions *usecase.SessionService, me *usecase.MeService, resets *usecase.ResetService, users *usecase.UserService, tx database.Transactor, db database.Querier, cfg config.Config) *Handler {
+	return &Handler{login: login, sessions: sessions, me: me, resets: resets, users: users, tx: tx, db: db, cfg: cfg}
 }
 
 func (h *Handler) Login(c *gin.Context) {
@@ -106,6 +109,73 @@ func (h *Handler) RequestReset(c *gin.Context) {
 		body.ResetToken = token
 	}
 	c.JSON(http.StatusAccepted, body)
+}
+
+func (h *Handler) ListUsers(c *gin.Context) {
+	page, perPage := 1, 20
+	if raw := c.Query("page"); raw != "" {
+		value, err := strconv.Atoi(raw)
+		if err != nil || value < 1 {
+			httpx.WriteError(c, 422, "INVALID_PAGINATION", "page must be a positive integer")
+			return
+		}
+		page = value
+	}
+	if raw := c.Query("per_page"); raw != "" {
+		value, err := strconv.Atoi(raw)
+		if err != nil || value < 1 || value > 100 {
+			httpx.WriteError(c, 422, "INVALID_PAGINATION", "per_page must be between 1 and 100")
+			return
+		}
+		perPage = value
+	}
+	principal, _ := requestctx.Get(c.Request.Context())
+	users, total, err := h.users.List(c.Request.Context(), h.db, principal.TenantID, page, perPage)
+	if err != nil {
+		httpx.WriteError(c, 500, "INTERNAL", "internal error")
+		return
+	}
+	data := make([]UserListItem, 0, len(users))
+	for _, user := range users {
+		data = append(data, UserListItem{ID: user.ID, Email: user.Email, State: user.State, EmployeeID: user.EmployeeID, Roles: user.Roles})
+	}
+	c.JSON(http.StatusOK, UserListResponse{Data: data, Meta: Meta{Page: page, PerPage: perPage, Total: total}})
+}
+
+func (h *Handler) CreateUser(c *gin.Context) {
+	var req CreateUserRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpx.WriteError(c, http.StatusBadRequest, "INVALID_REQUEST", "employee_id, email and password are required")
+		return
+	}
+	employeeID, err := uuid.Parse(req.EmployeeID)
+	if err != nil {
+		httpx.WriteError(c, http.StatusBadRequest, "INVALID_ID", "invalid employee id")
+		return
+	}
+	principal, _ := requestctx.Get(c.Request.Context())
+	user, err := h.users.Create(c.Request.Context(), principal.TenantID, employeeID, req.Email, req.Password, req.RoleIDs, principal.UserID, c.GetString("request_id"), net.ParseIP(c.ClientIP()))
+	switch {
+	case errors.Is(err, domain.ErrAccountExists):
+		httpx.WriteError(c, http.StatusConflict, "ACCOUNT_EXISTS", "employee already has an account")
+		return
+	case errors.Is(err, domain.ErrRoleNotFound):
+		httpx.WriteError(c, 422, "ROLE_NOT_FOUND", "unknown role")
+		return
+	case errors.Is(err, domain.ErrRoleInactive):
+		httpx.WriteError(c, 422, "ROLE_INACTIVE", "inactive role cannot be assigned")
+		return
+	case errors.Is(err, domain.ErrWeakPassword):
+		httpx.WriteError(c, 422, "WEAK_PASSWORD", "password does not meet the policy")
+		return
+	case errors.Is(err, domain.ErrEmployeeNotFound):
+		httpx.WriteError(c, 422, "EMPLOYEE_NOT_FOUND", "employee not found in tenant")
+		return
+	case err != nil:
+		httpx.WriteError(c, 500, "INTERNAL", "internal error")
+		return
+	}
+	c.JSON(http.StatusCreated, UserListItem{ID: user.ID, Email: user.Email, State: user.State, EmployeeID: user.EmployeeID, Roles: []domain.RoleSummary{}})
 }
 
 func (h *Handler) ConfirmReset(c *gin.Context) {

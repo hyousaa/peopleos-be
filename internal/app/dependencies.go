@@ -32,6 +32,7 @@ type Dependencies struct {
 	Sessions      *usecase.SessionService
 	Me            *usecase.MeService
 	Reset         *usecase.ResetService
+	UserAdmin     *usecase.UserService
 	Handler       *httpadapter.Handler
 	Checker       authport.PermissionChecker
 	Roles         *authusecase.RoleService
@@ -85,6 +86,8 @@ func NewDependencies(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool)
 	resets := usecase.NewResetService(users, identitypostgres.NewResetRepository(), identitypassword.NewArgon2id(), sessions, auditpostgres.NewWriter(clk), clk, resetTTL)
 	tx := database.NewTransactor(pool)
 	checker := authpostgres.NewPermissionChecker(pool)
+	roleReader := authpostgres.NewRoleReader(pool)
+	userAdmin := usecase.NewUserService(users, roleReader, identitypostgres.NewEmployeeRepository(), identitypassword.NewArgon2id(), auditpostgres.NewWriter(clk), tx)
 	roles := authusecase.NewRoleService(authpostgres.NewRoleRepository(), auditpostgres.NewWriter(clk), tx)
 	roleHandler := rolehttp.NewHandler(roles)
 	cookieName := cfg.SessionCookieName
@@ -101,7 +104,8 @@ func NewDependencies(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool)
 		Sessions:      sessions,
 		Me:            me,
 		Reset:         resets,
-		Handler:       httpadapter.NewHandler(login, sessions, me, resets, tx, pool, cfg),
+		UserAdmin:     userAdmin,
+		Handler:       httpadapter.NewHandler(login, sessions, me, resets, userAdmin, tx, pool, cfg),
 		Checker:       checker,
 		Roles:         roles,
 		RoleHandler:   roleHandler,
@@ -123,5 +127,7 @@ func NewAPIRouter(deps *Dependencies) *gin.Engine {
 	api.DELETE("/roles/:id", RequireSession(deps.Authenticator), RequirePermission(deps.Checker, "role:update"), deps.RoleHandler.Delete)
 	api.PUT("/roles/:id/permissions", RequireSession(deps.Authenticator), RequirePermission(deps.Checker, "role:update"), deps.RoleHandler.ReplacePermissions)
 	api.GET("/permissions", RequireSession(deps.Authenticator), RequirePermission(deps.Checker, "role:read"), deps.RoleHandler.Permissions)
+	api.GET("/users", RequireSession(deps.Authenticator), RequirePermission(deps.Checker, "user:read"), deps.Handler.ListUsers)
+	api.POST("/users", RequireSession(deps.Authenticator), RequirePermission(deps.Checker, "user:create"), deps.Handler.CreateUser)
 	return r
 }

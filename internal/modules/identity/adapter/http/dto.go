@@ -24,6 +24,32 @@ type LoginResponse struct {
 	User UserDTO `json:"user"`
 }
 
+type CreateUserRequest struct {
+	EmployeeID string      `json:"employee_id" binding:"required"`
+	Email      string      `json:"email" binding:"required"`
+	Password   string      `json:"password" binding:"required"`
+	RoleIDs    []uuid.UUID `json:"role_ids"`
+}
+
+type UserListItem struct {
+	ID         uuid.UUID            `json:"id"`
+	Email      string               `json:"email"`
+	State      string               `json:"state"`
+	EmployeeID *uuid.UUID           `json:"employee_id"`
+	Roles      []domain.RoleSummary `json:"roles"`
+}
+
+type Meta struct {
+	Page    int `json:"page"`
+	PerPage int `json:"per_page"`
+	Total   int `json:"total"`
+}
+
+type UserListResponse struct {
+	Data []UserListItem `json:"data"`
+	Meta Meta           `json:"meta"`
+}
+
 type ResetIssueRequest struct {
 	Email string `json:"email" binding:"required"`
 }
