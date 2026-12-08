@@ -20,6 +20,12 @@ type User struct {
 	LockedUntil  *time.Time
 }
 
+type RoleSummary struct {
+	ID    uuid.UUID
+	Name  string
+	Scope string
+}
+
 type Session struct {
 	ID         uuid.UUID
 	TenantID   uuid.UUID
