@@ -21,3 +21,14 @@ type SessionRepository interface {
 type UserReader interface {
 	Get(ctx context.Context, q database.Querier, tenantID, userID uuid.UUID) (domain.User, error)
 }
+
+type UserRepository interface {
+	UserReader
+	FindByEmail(ctx context.Context, q database.Querier, email string) ([]domain.User, error)
+	Create(ctx context.Context, q database.Querier, user domain.User) error
+	UpdatePassword(ctx context.Context, q database.Querier, tenantID, userID uuid.UUID, hash string) error
+	SetState(ctx context.Context, q database.Querier, tenantID, userID uuid.UUID, state string) error
+	List(ctx context.Context, q database.Querier, tenantID uuid.UUID, limit, offset int) ([]domain.User, int, error)
+	CountLinkedEmployees(ctx context.Context, q database.Querier, tenantID, userID uuid.UUID) (int, error)
+	UpdateLoginState(ctx context.Context, q database.Querier, tenantID, userID uuid.UUID, failures int, lockedUntil *time.Time) error
+}

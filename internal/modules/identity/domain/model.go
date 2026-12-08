@@ -11,10 +11,13 @@ import (
 var ErrSessionNotFound = errors.New("session not found")
 
 type User struct {
-	ID       uuid.UUID
-	TenantID uuid.UUID
-	Email    string
-	State    string
+	ID           uuid.UUID
+	TenantID     uuid.UUID
+	Email        string
+	PasswordHash string
+	State        string
+	FailedLogins int
+	LockedUntil  *time.Time
 }
 
 type Session struct {
