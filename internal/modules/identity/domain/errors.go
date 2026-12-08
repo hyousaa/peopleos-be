@@ -10,4 +10,7 @@ var (
 	ErrRoleInactive       = errors.New("role inactive")
 	ErrInvalidPagination  = errors.New("invalid pagination")
 	ErrEmployeeNotFound   = errors.New("employee not found")
+	ErrSelfRoleChange     = errors.New("self role change")
+	ErrUserNotFound       = errors.New("user not found")
+	ErrInvalidState       = errors.New("invalid account state")
 )

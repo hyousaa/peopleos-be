@@ -24,6 +24,11 @@ type LoginResponse struct {
 	User UserDTO `json:"user"`
 }
 
+type UpdateUserRequest struct {
+	State   *string      `json:"state"`
+	RoleIDs *[]uuid.UUID `json:"role_ids"`
+}
+
 type CreateUserRequest struct {
 	EmployeeID string      `json:"employee_id" binding:"required"`
 	Email      string      `json:"email" binding:"required"`

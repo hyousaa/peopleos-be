@@ -87,7 +87,7 @@ func NewDependencies(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool)
 	tx := database.NewTransactor(pool)
 	checker := authpostgres.NewPermissionChecker(pool)
 	roleReader := authpostgres.NewRoleReader(pool)
-	userAdmin := usecase.NewUserService(users, roleReader, identitypostgres.NewEmployeeRepository(), identitypassword.NewArgon2id(), auditpostgres.NewWriter(clk), tx)
+	userAdmin := usecase.NewUserService(users, roleReader, identitypostgres.NewEmployeeRepository(), identitypassword.NewArgon2id(), sessions, auditpostgres.NewWriter(clk), tx)
 	roles := authusecase.NewRoleService(authpostgres.NewRoleRepository(), auditpostgres.NewWriter(clk), tx)
 	roleHandler := rolehttp.NewHandler(roles)
 	cookieName := cfg.SessionCookieName
@@ -105,7 +105,7 @@ func NewDependencies(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool)
 		Me:            me,
 		Reset:         resets,
 		UserAdmin:     userAdmin,
-		Handler:       httpadapter.NewHandler(login, sessions, me, resets, userAdmin, tx, pool, cfg),
+		Handler:       httpadapter.NewHandler(login, sessions, me, resets, userAdmin, checker, tx, pool, cfg),
 		Checker:       checker,
 		Roles:         roles,
 		RoleHandler:   roleHandler,
@@ -129,5 +129,6 @@ func NewAPIRouter(deps *Dependencies) *gin.Engine {
 	api.GET("/permissions", RequireSession(deps.Authenticator), RequirePermission(deps.Checker, "role:read"), deps.RoleHandler.Permissions)
 	api.GET("/users", RequireSession(deps.Authenticator), RequirePermission(deps.Checker, "user:read"), deps.Handler.ListUsers)
 	api.POST("/users", RequireSession(deps.Authenticator), RequirePermission(deps.Checker, "user:create"), deps.Handler.CreateUser)
+	api.PATCH("/users/:id", RequireSession(deps.Authenticator), RequirePermission(deps.Checker, "user:update"), deps.Handler.UpdateUser)
 	return r
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
+	authport "github.com/hyousaa/peopleos-be/internal/modules/authorization/port"
 	"github.com/hyousaa/peopleos-be/internal/modules/identity/domain"
 	"github.com/hyousaa/peopleos-be/internal/modules/identity/usecase"
 	"github.com/hyousaa/peopleos-be/internal/platform/config"
@@ -24,13 +25,14 @@ type Handler struct {
 	me       *usecase.MeService
 	resets   *usecase.ResetService
 	users    *usecase.UserService
+	checker  authport.PermissionChecker
 	tx       database.Transactor
 	db       database.Querier
 	cfg      config.Config
 }
 
-func NewHandler(login *usecase.LoginService, sessions *usecase.SessionService, me *usecase.MeService, resets *usecase.ResetService, users *usecase.UserService, tx database.Transactor, db database.Querier, cfg config.Config) *Handler {
-	return &Handler{login: login, sessions: sessions, me: me, resets: resets, users: users, tx: tx, db: db, cfg: cfg}
+func NewHandler(login *usecase.LoginService, sessions *usecase.SessionService, me *usecase.MeService, resets *usecase.ResetService, users *usecase.UserService, checker authport.PermissionChecker, tx database.Transactor, db database.Querier, cfg config.Config) *Handler {
+	return &Handler{login: login, sessions: sessions, me: me, resets: resets, users: users, checker: checker, tx: tx, db: db, cfg: cfg}
 }
 
 func (h *Handler) Login(c *gin.Context) {
@@ -176,6 +178,53 @@ func (h *Handler) CreateUser(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusCreated, UserListItem{ID: user.ID, Email: user.Email, State: user.State, EmployeeID: user.EmployeeID, Roles: []domain.RoleSummary{}})
+}
+
+func (h *Handler) UpdateUser(c *gin.Context) {
+	var req UpdateUserRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpx.WriteError(c, http.StatusBadRequest, "INVALID_REQUEST", "invalid request body")
+		return
+	}
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		httpx.WriteError(c, http.StatusBadRequest, "INVALID_ID", "invalid user id")
+		return
+	}
+	principal, _ := requestctx.Get(c.Request.Context())
+	if req.State != nil && *req.State != "active" {
+		permissions, err := h.checker.PermissionsForUser(c.Request.Context(), principal.TenantID, principal.UserID)
+		if err != nil || permissions == nil {
+			httpx.WriteError(c, 500, "INTERNAL", "internal error")
+			return
+		}
+		if _, ok := permissions["user:deactivate"]; !ok {
+			httpx.WriteError(c, http.StatusForbidden, "FORBIDDEN", "permission denied")
+			return
+		}
+	}
+	view, err := h.users.Update(c.Request.Context(), principal.TenantID, id, principal.UserID, req.State, req.RoleIDs, c.GetString("request_id"), net.ParseIP(c.ClientIP()))
+	switch {
+	case errors.Is(err, domain.ErrSelfRoleChange):
+		httpx.WriteError(c, http.StatusForbidden, "SELF_ROLE_CHANGE", "cannot change your own roles")
+		return
+	case errors.Is(err, domain.ErrUserNotFound):
+		httpx.WriteError(c, http.StatusNotFound, "USER_NOT_FOUND", "user not found")
+		return
+	case errors.Is(err, domain.ErrRoleNotFound):
+		httpx.WriteError(c, 422, "ROLE_NOT_FOUND", "unknown role")
+		return
+	case errors.Is(err, domain.ErrRoleInactive):
+		httpx.WriteError(c, 422, "ROLE_INACTIVE", "inactive role cannot be assigned")
+		return
+	case errors.Is(err, domain.ErrInvalidState):
+		httpx.WriteError(c, 422, "INVALID_STATE", "invalid account state")
+		return
+	case err != nil:
+		httpx.WriteError(c, 500, "INTERNAL", "internal error")
+		return
+	}
+	c.JSON(http.StatusOK, UserListItem{ID: view.ID, Email: view.Email, State: view.State, EmployeeID: view.EmployeeID, Roles: view.Roles})
 }
 
 func (h *Handler) ConfirmReset(c *gin.Context) {

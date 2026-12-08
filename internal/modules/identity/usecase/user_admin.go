@@ -27,12 +27,13 @@ type UserService struct {
 	roles     port.RoleValidator
 	employees port.EmployeeRepository
 	hasher    port.Hasher
+	sessions  *SessionService
 	auditor   auditport.Writer
 	tx        database.Transactor
 }
 
-func NewUserService(users port.UserRepository, roles port.RoleValidator, employees port.EmployeeRepository, hasher port.Hasher, auditor auditport.Writer, tx database.Transactor) *UserService {
-	return &UserService{users: users, roles: roles, employees: employees, hasher: hasher, auditor: auditor, tx: tx}
+func NewUserService(users port.UserRepository, roles port.RoleValidator, employees port.EmployeeRepository, hasher port.Hasher, sessions *SessionService, auditor auditport.Writer, tx database.Transactor) *UserService {
+	return &UserService{users: users, roles: roles, employees: employees, hasher: hasher, sessions: sessions, auditor: auditor, tx: tx}
 }
 
 func (s *UserService) Create(ctx context.Context, tenantID uuid.UUID, employeeID uuid.UUID, email, password string, roleIDs []uuid.UUID, actorID uuid.UUID, requestID string, ip net.IP) (domain.User, error) {
@@ -108,4 +109,64 @@ func (s *UserService) List(ctx context.Context, q database.Querier, tenantID uui
 		views = append(views, UserView{ID: user.ID, Email: user.Email, State: user.State, EmployeeID: user.EmployeeID, Roles: []domain.RoleSummary{}})
 	}
 	return views, total, nil
+}
+
+func (s *UserService) Update(ctx context.Context, tenantID, targetID, actorID uuid.UUID, state *string, roleIDs *[]uuid.UUID, requestID string, ip net.IP) (UserView, error) {
+	var view UserView
+	err := s.tx.WithinTx(ctx, func(q database.Querier) error {
+		if _, err := s.users.Get(ctx, q, tenantID, targetID); err != nil {
+			return err
+		}
+		if roleIDs != nil && targetID == actorID {
+			return domain.ErrSelfRoleChange
+		}
+		if roleIDs != nil {
+			roles, err := s.roles.RolesByIDs(ctx, tenantID, *roleIDs)
+			if err != nil {
+				return err
+			}
+			if len(roles) != len(*roleIDs) {
+				return domain.ErrRoleNotFound
+			}
+			for _, role := range roles {
+				if !role.IsActive {
+					return domain.ErrRoleInactive
+				}
+			}
+			if err := s.users.ReplaceRoles(ctx, q, tenantID, targetID, *roleIDs); err != nil {
+				return err
+			}
+		}
+		action := "user.updated"
+		if state != nil {
+			if *state != "active" && *state != "inactive" && *state != "suspended" {
+				return domain.ErrInvalidState
+			}
+			if err := s.users.SetState(ctx, q, tenantID, targetID, *state); err != nil {
+				return err
+			}
+			if *state != "active" {
+				if err := s.sessions.RevokeAllForUser(ctx, q, tenantID, targetID); err != nil {
+					return err
+				}
+				action = "user.deactivated"
+			}
+		}
+		updated, err := s.users.Get(ctx, q, tenantID, targetID)
+		if err != nil {
+			return err
+		}
+		view = UserView{ID: updated.ID, Email: updated.Email, State: updated.State, EmployeeID: updated.EmployeeID, Roles: []domain.RoleSummary{}}
+		actor, entity := actorID, targetID
+		return s.auditor.Write(ctx, q, auditdomain.Event{
+			TenantID:    tenantID,
+			ActorUserID: &actor,
+			Action:      action,
+			EntityType:  "user",
+			EntityID:    &entity,
+			RequestID:   requestID,
+			IP:          ip,
+		})
+	})
+	return view, err
 }
