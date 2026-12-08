@@ -121,5 +121,7 @@ func NewAPIRouter(deps *Dependencies) *gin.Engine {
 	api.POST("/roles", RequireSession(deps.Authenticator), RequirePermission(deps.Checker, "role:create"), deps.RoleHandler.Create)
 	api.PATCH("/roles/:id", RequireSession(deps.Authenticator), RequirePermission(deps.Checker, "role:update"), deps.RoleHandler.Update)
 	api.DELETE("/roles/:id", RequireSession(deps.Authenticator), RequirePermission(deps.Checker, "role:update"), deps.RoleHandler.Delete)
+	api.PUT("/roles/:id/permissions", RequireSession(deps.Authenticator), RequirePermission(deps.Checker, "role:update"), deps.RoleHandler.ReplacePermissions)
+	api.GET("/permissions", RequireSession(deps.Authenticator), RequirePermission(deps.Checker, "role:read"), deps.RoleHandler.Permissions)
 	return r
 }

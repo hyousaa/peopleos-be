@@ -80,6 +80,34 @@ func (h *Handler) Delete(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+func (h *Handler) ReplacePermissions(c *gin.Context) {
+	var req ReplacePermissionsRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpx.WriteError(c, http.StatusBadRequest, "INVALID_REQUEST", "permissions are required")
+		return
+	}
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		httpx.WriteError(c, http.StatusBadRequest, "INVALID_ID", "invalid role id")
+		return
+	}
+	principal, _ := requestctx.Get(c.Request.Context())
+	role, keys, err := h.roles.ReplacePermissions(c.Request.Context(), principal.TenantID, id, req.Permissions, principal.UserID, c.GetString("request_id"), net.ParseIP(c.ClientIP()))
+	if errors.Is(err, domain.ErrInvalidPermission) {
+		httpx.WriteError(c, http.StatusUnprocessableEntity, "BR-INVALID-PERMISSION", "unknown permission key")
+		return
+	}
+	if err != nil {
+		writeRoleError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, RolePermissionsResponse{Role: roleDTO(role.ID, role.Name, role.Scope, role.IsActive), Permissions: keys})
+}
+
+func (h *Handler) Permissions(c *gin.Context) {
+	c.JSON(http.StatusOK, PermissionListResponse{Permissions: domain.Catalogue()})
+}
+
 func writeRoleError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, domain.ErrRoleExists):

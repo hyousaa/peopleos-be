@@ -1,6 +1,10 @@
 package httpadapter
 
-import "github.com/google/uuid"
+import (
+	"github.com/google/uuid"
+
+	"github.com/hyousaa/peopleos-be/internal/modules/authorization/domain"
+)
 
 type RoleDTO struct {
 	ID       uuid.UUID `json:"id"`
@@ -17,6 +21,19 @@ type CreateRoleRequest struct {
 type UpdateRoleRequest struct {
 	Name     *string `json:"name"`
 	IsActive *bool   `json:"is_active"`
+}
+
+type ReplacePermissionsRequest struct {
+	Permissions []string `json:"permissions" binding:"required"`
+}
+
+type RolePermissionsResponse struct {
+	Role        RoleDTO  `json:"role"`
+	Permissions []string `json:"permissions"`
+}
+
+type PermissionListResponse struct {
+	Permissions []domain.Permission `json:"permissions"`
 }
 
 func roleDTO(id uuid.UUID, name, scope string, isActive bool) RoleDTO {

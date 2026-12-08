@@ -86,6 +86,57 @@ func (s *RoleService) Delete(ctx context.Context, tenantID, id uuid.UUID, actorI
 	})
 }
 
+func (s *RoleService) ReplacePermissions(ctx context.Context, tenantID, id uuid.UUID, keys []string, actorID uuid.UUID, requestID string, ip net.IP) (domain.Role, []string, error) {
+	var role domain.Role
+	var granted []string
+	err := s.tx.WithinTx(ctx, func(q database.Querier) error {
+		var err error
+		role, err = s.repo.Get(ctx, q, tenantID, id)
+		if err != nil {
+			return err
+		}
+		byKey, err := permissionIDs(ctx, q)
+		if err != nil {
+			return err
+		}
+		ids := make([]uuid.UUID, 0, len(keys))
+		for _, key := range keys {
+			permissionID, ok := byKey[key]
+			if !ok {
+				return domain.ErrInvalidPermission
+			}
+			ids = append(ids, permissionID)
+		}
+		if err := s.repo.ReplacePermissions(ctx, q, tenantID, id, ids); err != nil {
+			return err
+		}
+		granted, err = s.repo.PermissionsForRole(ctx, q, tenantID, id)
+		if err != nil {
+			return err
+		}
+		return s.audit(ctx, q, tenantID, actorID, "role.permissions_replaced", id, requestID, ip)
+	})
+	return role, granted, err
+}
+
+func permissionIDs(ctx context.Context, q database.Querier) (map[string]uuid.UUID, error) {
+	rows, err := q.Query(ctx, `SELECT id, resource || ':' || action FROM permissions`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := map[string]uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		var key string
+		if err := rows.Scan(&id, &key); err != nil {
+			return nil, err
+		}
+		result[key] = id
+	}
+	return result, rows.Err()
+}
+
 func (s *RoleService) audit(ctx context.Context, q database.Querier, tenantID, actorID uuid.UUID, action string, entityID uuid.UUID, requestID string, ip net.IP) error {
 	actor, entity := actorID, entityID
 	return s.auditor.Write(ctx, q, auditdomain.Event{
