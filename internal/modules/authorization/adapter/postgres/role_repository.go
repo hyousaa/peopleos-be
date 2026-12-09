@@ -107,7 +107,7 @@ func scanRole(row pgx.Row) (domain.Role, error) {
 	var role domain.Role
 	err := row.Scan(&role.ID, &role.TenantID, &role.Name, &role.Scope, &role.IsActive, &role.IsSystem)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return domain.Role{}, errors.New("role not found")
+		return domain.Role{}, domain.ErrRoleNotFound
 	}
 	return role, err
 }

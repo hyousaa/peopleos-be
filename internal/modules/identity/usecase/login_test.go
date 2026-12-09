@@ -81,9 +81,13 @@ func (fakeHasher) Verify(_, plain string) (bool, error) {
 
 type fakeAuditor struct {
 	events []auditdomain.Event
+	fail   error
 }
 
 func (a *fakeAuditor) Write(_ context.Context, _ database.Querier, e auditdomain.Event) error {
+	if a.fail != nil {
+		return a.fail
+	}
 	a.events = append(a.events, e)
 	return nil
 }
@@ -95,6 +99,18 @@ func newLoginFixture() (*LoginService, *fakeUserRepo, *fakeAuditor, *clock.Fake)
 	auditor := &fakeAuditor{}
 	svc := NewLoginService(users, NewSessionService(sessions, sessions, fake, 30*time.Minute, 12*time.Hour), fakeHasher{}, auditor, fake, 5, 15*time.Minute)
 	return svc, users, auditor, fake
+}
+
+func TestLoginFailsWhenAuditWriteFails(t *testing.T) {
+	svc, users, auditor, _ := newLoginFixture()
+	tenant, userID := uuid.New(), uuid.New()
+	users.users = []identitydomain.User{{ID: userID, TenantID: tenant, Email: "a@test", PasswordHash: "encoded", State: "active"}}
+	auditor.fail = errors.New("audit unavailable")
+
+	raw, _, err := svc.Login(context.Background(), nil, "a@test", "correct horse battery staple", nil, "req-1")
+	if err == nil || raw != "" {
+		t.Fatalf("login must fail when audit fails: raw=%q err=%v", raw, err)
+	}
 }
 
 func TestLoginSuccessWritesAuditAndSession(t *testing.T) {
