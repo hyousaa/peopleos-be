@@ -8,7 +8,7 @@ Go backend for the PeopleOS R1 (MVP) demo build. Documents are kept in separate 
 
 ## Status
 
-Foundation is implemented locally on five branches: `wi-001-baseline`, `wi-002-schema`, `wi-003-auth`, `wi-004-rbac` and `wi-014-isolation`. The branches have not been pushed or merged, so the SDF Implementation Plan still shows these work items as `planned`. `make check` passes locally: build, unit tests, integration tests, isolation tests, lint, vulnerability scan and secret scan.
+Foundation (WI-001 – WI-004 and WI-014) is merged into `main` through PRs #1 – #5. The `check` workflow runs on every push and pull request: build, unit tests, integration tests, isolation tests, lint, `govulncheck` and gitleaks.
 
 Work items WI-005 onward are blocked by the DPP M3-exit review (DEC-013).
 
@@ -30,7 +30,7 @@ Each module follows the Clean Architecture dependency rule in ADR-0006: dependen
 
 ## Prerequisites
 
-Go 1.26+, Docker + Docker Compose, `golangci-lint@2.15.0` (pinned via `mise`), `psql` client.
+Go 1.26.11+, Docker + Docker Compose, `golangci-lint@2.15.0` (pinned via `mise`), `psql` client. The patch version matters: older 1.26 toolchains carry reachable standard-library advisories.
 
 ## Running locally
 
