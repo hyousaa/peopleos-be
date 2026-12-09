@@ -29,6 +29,9 @@ func Status(pool *pgxpool.Pool) error {
 
 func Reset(pool *pgxpool.Pool) error {
 	return run(func(db *sql.DB) error {
+		if _, err := goose.EnsureDBVersion(db); err != nil {
+			return err
+		}
 		return goose.Reset(db, ".")
 	}, pool)
 }
