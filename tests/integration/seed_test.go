@@ -2,10 +2,20 @@ package integration
 
 import (
 	"context"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/hyousaa/peopleos-be/internal/app"
+	"github.com/hyousaa/peopleos-be/internal/platform/config"
+	"github.com/hyousaa/peopleos-be/internal/platform/database"
 )
 
 func TestDemoSeedIsIdempotent(t *testing.T) {
@@ -31,6 +41,58 @@ func TestDemoSeedIsIdempotent(t *testing.T) {
 	assertCount(t, ctx, h, `SELECT count(*) FROM roles`, 10)
 	assertCount(t, ctx, h, `SELECT count(*) FROM users`, 6)
 	assertCount(t, ctx, h, `SELECT count(*) FROM role_permissions WHERE role_id IN (SELECT id FROM roles WHERE name = 'System Administrator')`, 68)
+}
+
+func TestSeededUsersCanLoginAndMeReturnsRole(t *testing.T) {
+	h := New(t)
+	h.Reset(t)
+	ctx := context.Background()
+
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	repoRoot := filepath.Clean(filepath.Join(cwd, "..", ".."))
+	cmd := exec.Command("go", "run", "./cmd/seed")
+	cmd.Dir = repoRoot
+	cmd.Env = append(os.Environ(), "DATABASE_URL="+h.DBURL, "SEED_PASSWORD=fixture-password-123")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("seed: %v\n%s", err, out)
+	}
+
+	pool, err := database.Open(ctx, h.DBURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	cfg := config.Config{DatabaseURL: h.DBURL, SessionCookieName: "peopleos_session"}
+	router := app.NewAPIRouter(app.NewDependencies(cfg, slog.New(slog.NewJSONHandler(io.Discard, nil)), pool))
+
+	for _, tc := range []struct{ local, role string }{
+		{"admin", "System Administrator"},
+		{"manager", "Department Manager"},
+		{"employee", "Employee"},
+	} {
+		rec := httptest.NewRecorder()
+		body := fmt.Sprintf(`{"email":"%s@acme.test","password":"fixture-password-123"}`, tc.local)
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", strings.NewReader(body)))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s login status = %d body = %s", tc.local, rec.Code, rec.Body.String())
+		}
+		cookies := rec.Result().Cookies()
+		if len(cookies) == 0 {
+			t.Fatalf("%s login did not set a cookie", tc.local)
+		}
+
+		meRec := httptest.NewRecorder()
+		meReq := httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)
+		meReq.AddCookie(cookies[0])
+		router.ServeHTTP(meRec, meReq)
+		me := decodeMe(t, meRec)
+		if len(me.Roles) != 1 || me.Roles[0].Name != tc.role {
+			t.Fatalf("%s roles = %+v, want %s", tc.local, me.Roles, tc.role)
+		}
+	}
 }
 
 func assertCount(t *testing.T, ctx context.Context, h *Harness, query string, want int) {
