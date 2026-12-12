@@ -3,6 +3,9 @@ package integration
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,8 +17,52 @@ import (
 	identitydomain "github.com/hyousaa/peopleos-be/internal/modules/identity/domain"
 	"github.com/hyousaa/peopleos-be/internal/modules/identity/usecase"
 	"github.com/hyousaa/peopleos-be/internal/platform/clock"
+	"github.com/hyousaa/peopleos-be/internal/platform/config"
 	"github.com/hyousaa/peopleos-be/internal/platform/password"
 )
+
+func TestHTTPLoginLocksAndAuditsFailures(t *testing.T) {
+	cfg := config.Config{DatabaseURL: TestDBURL(), SessionCookieName: "peopleos_session", LoginMaxFailures: 3, LoginLockout: time.Minute}
+	f := newAuthFixture(t, cfg)
+	ctx := context.Background()
+
+	for i := 0; i < 3; i++ {
+		rec := httptest.NewRecorder()
+		body := strings.NewReader(`{"email":"http@example.test","password":"wrong"}`)
+		f.router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", body))
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("attempt %d status = %d body = %s", i+1, rec.Code, rec.Body.String())
+		}
+	}
+	var failures int
+	if err := f.pool.QueryRow(ctx, `SELECT failed_logins FROM users WHERE id = $1`, f.userID).Scan(&failures); err != nil {
+		t.Fatal(err)
+	}
+	if failures != 3 {
+		t.Fatalf("failed_logins = %d, want 3", failures)
+	}
+	var locked bool
+	if err := f.pool.QueryRow(ctx, `SELECT locked_until IS NOT NULL FROM users WHERE id = $1`, f.userID).Scan(&locked); err != nil {
+		t.Fatal(err)
+	}
+	if !locked {
+		t.Fatal("account was not locked after three failures")
+	}
+	var events int
+	if err := f.pool.QueryRow(ctx, `SELECT count(*) FROM audit_logs WHERE action IN ('auth.login_failed', 'auth.account_locked')`).Scan(&events); err != nil {
+		t.Fatal(err)
+	}
+	if events != 3 {
+		t.Fatalf("failure audit rows = %d, want 3", events)
+	}
+
+	rec := httptest.NewRecorder()
+	body := strings.NewReader(`{"email":"http@example.test","password":"correct horse battery staple"}`)
+	f.router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", body))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("locked login status = %d body = %s", rec.Code, rec.Body.String())
+	}
+}
 
 func TestLoginWritesAuditAndLocksAfterFailures(t *testing.T) {
 	h := New(t)

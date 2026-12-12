@@ -42,6 +42,32 @@ func (r *RoleReader) RolesForUser(ctx context.Context, tenantID, userID uuid.UUI
 	return roles, rows.Err()
 }
 
+func (r *RoleReader) RolesForUsers(ctx context.Context, tenantID uuid.UUID, userIDs []uuid.UUID) (map[uuid.UUID][]identitydomain.RoleSummary, error) {
+	result := make(map[uuid.UUID][]identitydomain.RoleSummary, len(userIDs))
+	if len(userIDs) == 0 {
+		return result, nil
+	}
+	rows, err := r.db.Query(ctx, `
+		SELECT ur.user_id, r.id, r.name, r.scope::text, r.is_active
+		FROM user_roles ur JOIN roles r ON r.tenant_id = ur.tenant_id AND r.id = ur.role_id
+		WHERE ur.tenant_id = $1 AND ur.user_id = ANY($2) AND r.is_active
+		ORDER BY ur.user_id, r.name
+	`, tenantID, userIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var userID uuid.UUID
+		var role identitydomain.RoleSummary
+		if err := rows.Scan(&userID, &role.ID, &role.Name, &role.Scope, &role.IsActive); err != nil {
+			return nil, err
+		}
+		result[userID] = append(result[userID], role)
+	}
+	return result, rows.Err()
+}
+
 func (r *RoleReader) PermissionsForUser(ctx context.Context, tenantID, userID uuid.UUID) ([]string, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT DISTINCT p.resource || ':' || p.action

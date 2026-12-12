@@ -25,6 +25,7 @@ jobs:
           --health-retries 10
     env:
       TEST_DATABASE_URL: postgres://peopleos:peopleos_dev@localhost:5432/peopleos_test?sslmode=disable
+      TEST_ISOLATION_DATABASE_URL: postgres://peopleos:peopleos_dev@localhost:5432/peopleos_iso_test?sslmode=disable
     steps:
       - uses: actions/checkout@v4
         with:

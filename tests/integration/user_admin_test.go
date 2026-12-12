@@ -2,6 +2,7 @@ package integration
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -31,7 +32,7 @@ func createEmployee(t *testing.T, f *permissionFixture) uuid.UUID {
 		t.Fatal(err)
 	}
 	employee := uuid.New()
-	if _, err := f.pool.Exec(ctx, `INSERT INTO employees (id, tenant_id, employee_number, work_email, full_name, department_id, position_id, status, hired_on) VALUES ($1, $2, $3, $4, $5, $6, $7, 'active', CURRENT_DATE)`, employee, f.tenantA, "USR-"+employee.String()[:8], "usr@example.test", "User Employee", dept, pos); err != nil {
+	if _, err := f.pool.Exec(ctx, `INSERT INTO employees (id, tenant_id, employee_number, work_email, full_name, department_id, position_id, status, hired_on) VALUES ($1, $2, $3, $4, $5, $6, $7, 'active', CURRENT_DATE)`, employee, f.tenantA, "USR-"+employee.String()[:8], "usr-"+employee.String()[:8]+"@example.test", "User Employee", dept, pos); err != nil {
 		t.Fatal(err)
 	}
 	return employee
@@ -70,6 +71,21 @@ func TestSecondActiveAccountForEmployeeIs409(t *testing.T) {
 	}
 }
 
+func TestDuplicateUserEmailIs409(t *testing.T) {
+	f := newPermissionFixture(t)
+	grantRolePermissions(t, f, f.userA, "user:create")
+	firstEmployee, secondEmployee := createEmployee(t, f), createEmployee(t, f)
+	body := `{"employee_id":"` + firstEmployee.String() + `","email":"dup@acme.test","password":"long-enough-passphrase","role_ids":[]}`
+	if rec := userRequest(t, f, http.MethodPost, "/api/v1/users", body); rec.Code != http.StatusCreated {
+		t.Fatalf("first = %d body = %s", rec.Code, rec.Body.String())
+	}
+	body = `{"employee_id":"` + secondEmployee.String() + `","email":"DUP@acme.test","password":"long-enough-passphrase","role_ids":[]}`
+	rec := userRequest(t, f, http.MethodPost, "/api/v1/users", body)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "EMAIL_EXISTS") {
+		t.Fatalf("second = %d body = %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestCreateUserRejectsCrossTenantRole(t *testing.T) {
 	f := newPermissionFixture(t)
 	grantRolePermissions(t, f, f.userA, "user:create")
@@ -91,6 +107,36 @@ func TestUserListIsTenantScopedAndPaginated(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), `"total":1`) || strings.Contains(rec.Body.String(), "perm-b@globex.test") {
 		t.Fatalf("body = %s", rec.Body.String())
 	}
+}
+
+func TestUserListIncludesRoles(t *testing.T) {
+	f := newPermissionFixture(t)
+	grantRolePermissions(t, f, f.userA, "user:read")
+	rec := userRequest(t, f, http.MethodGet, "/api/v1/users", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d body = %s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		Data []struct {
+			Email string `json:"email"`
+			Roles []struct {
+				ID uuid.UUID `json:"id"`
+			} `json:"roles"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	for _, user := range body.Data {
+		if user.Email != "perm-a@acme.test" {
+			continue
+		}
+		if len(user.Roles) != 1 || user.Roles[0].ID != f.roleA {
+			t.Fatalf("roles = %+v, want %s", user.Roles, f.roleA)
+		}
+		return
+	}
+	t.Fatalf("user missing from list: %s", rec.Body.String())
 }
 
 func TestPerPageAbove100IsRejected(t *testing.T) {
