@@ -30,7 +30,7 @@ Each module follows the Clean Architecture dependency rule in ADR-0006: dependen
 
 ## Prerequisites
 
-Go 1.26.11+, Docker + Docker Compose, `golangci-lint@2.15.0` (pinned via `mise`), `psql` client. The patch version matters: older 1.26 toolchains carry reachable standard-library advisories.
+Go 1.27.5+, Docker + Docker Compose, `golangci-lint@2.15.0` (pinned via `mise`), `psql` client. The patch version matters: older toolchains carry reachable standard-library advisories.
 
 ## Running locally
 
