@@ -39,8 +39,14 @@ func (r *ResetRepository) FindByTokenHash(ctx context.Context, q database.Querie
 }
 
 func (r *ResetRepository) MarkUsed(ctx context.Context, q database.Querier, id uuid.UUID, at time.Time) error {
-	_, err := q.Exec(ctx, `UPDATE password_resets SET used_at = $1 WHERE id = $2`, at, id)
-	return err
+	tag, err := q.Exec(ctx, `UPDATE password_resets SET used_at = $1 WHERE id = $2 AND used_at IS NULL`, at, id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return domain.ErrInvalidResetToken
+	}
+	return nil
 }
 
 func (r *ResetRepository) DeleteUnusedForUser(ctx context.Context, q database.Querier, tenantID, userID uuid.UUID) error {

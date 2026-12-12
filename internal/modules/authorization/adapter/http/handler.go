@@ -116,7 +116,9 @@ func writeRoleError(c *gin.Context, err error) {
 		httpx.WriteError(c, http.StatusConflict, "ROLE_IN_USE", "role is assigned to users")
 	case errors.Is(err, domain.ErrRoleSystem):
 		httpx.WriteError(c, http.StatusConflict, "ROLE_SYSTEM", "system role cannot be deleted")
-	default:
+	case errors.Is(err, domain.ErrRoleNotFound):
 		httpx.WriteError(c, http.StatusNotFound, "ROLE_NOT_FOUND", "role not found")
+	default:
+		httpx.WriteError(c, http.StatusInternalServerError, "INTERNAL", "internal error")
 	}
 }

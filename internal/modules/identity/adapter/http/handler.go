@@ -43,21 +43,28 @@ func (h *Handler) Login(c *gin.Context) {
 	}
 	var raw string
 	var user domain.User
+	var loginErr error
 	err := h.tx.WithinTx(c.Request.Context(), func(q database.Querier) error {
-		var loginErr error
 		raw, user, loginErr = h.login.Login(c.Request.Context(), q, req.Email, req.Password, net.ParseIP(c.ClientIP()), c.GetString("request_id"))
+		if errors.Is(loginErr, domain.ErrInvalidCredentials) {
+			return nil
+		}
 		return loginErr
 	})
-	if errors.Is(err, domain.ErrInvalidCredentials) {
-		httpx.WriteError(c, http.StatusUnauthorized, "INVALID_CREDENTIALS", "invalid credentials")
-		return
-	}
 	if err != nil {
 		httpx.WriteError(c, http.StatusInternalServerError, "INTERNAL", "internal error")
 		return
 	}
+	if loginErr != nil {
+		httpx.WriteError(c, http.StatusUnauthorized, "INVALID_CREDENTIALS", "invalid credentials")
+		return
+	}
+	maxAge := h.cfg.SessionAbsoluteTimeout
+	if maxAge <= 0 {
+		maxAge = 12 * time.Hour
+	}
 	c.SetSameSite(http.SameSiteLaxMode)
-	c.SetCookie(h.cfg.SessionCookieName, raw, int(12*time.Hour/time.Second), "/", "", h.cfg.CookieSecure, true)
+	c.SetCookie(h.cfg.SessionCookieName, raw, int(maxAge/time.Second), "/", "", h.cfg.CookieSecure, true)
 	c.JSON(http.StatusOK, LoginResponse{User: userDTO(user.ID, user.TenantID, user.Email, user.State, nil, nil)})
 }
 
@@ -83,7 +90,11 @@ func (h *Handler) Me(c *gin.Context) {
 	}
 	view, err := h.me.Get(c.Request.Context(), h.db, principal.TenantID, principal.UserID)
 	if err != nil {
-		httpx.WriteError(c, http.StatusNotFound, "NOT_FOUND", "user not found")
+		if errors.Is(err, domain.ErrUserNotFound) {
+			httpx.WriteError(c, http.StatusNotFound, "NOT_FOUND", "user not found")
+			return
+		}
+		httpx.WriteError(c, http.StatusInternalServerError, "INTERNAL", "internal error")
 		return
 	}
 	c.JSON(http.StatusOK, userDTO(view.ID, view.TenantID, view.Email, view.State, view.Roles, view.Permissions))
@@ -160,6 +171,9 @@ func (h *Handler) CreateUser(c *gin.Context) {
 	switch {
 	case errors.Is(err, domain.ErrAccountExists):
 		httpx.WriteError(c, http.StatusConflict, "ACCOUNT_EXISTS", "employee already has an account")
+		return
+	case database.IsUniqueViolation(err):
+		httpx.WriteError(c, http.StatusConflict, "EMAIL_EXISTS", "email already in use in this tenant")
 		return
 	case errors.Is(err, domain.ErrRoleNotFound):
 		httpx.WriteError(c, 422, "ROLE_NOT_FOUND", "unknown role")

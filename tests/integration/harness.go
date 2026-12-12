@@ -35,12 +35,13 @@ func TestDBURL() string {
 
 func New(t *testing.T) *Harness {
 	t.Helper()
+	return NewWithDBURL(t, TestDBURL())
+}
+
+func NewWithDBURL(t *testing.T, dbURL string) *Harness {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("integration test")
-	}
-	dbURL := os.Getenv("TEST_DATABASE_URL")
-	if dbURL == "" {
-		dbURL = defaultDBURL
 	}
 	pool, err := database.Open(context.Background(), dbURL)
 	if err != nil {

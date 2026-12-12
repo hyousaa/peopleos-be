@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -70,10 +71,10 @@ func (f *authFixture) login(t *testing.T) *http.Cookie {
 }
 
 func TestLoginSetsCookieAndMeReturnsPrincipal(t *testing.T) {
-	cfg := config.Config{DatabaseURL: TestDBURL(), SessionCookieName: "peopleos_session"}
+	cfg := config.Config{DatabaseURL: TestDBURL(), SessionCookieName: "peopleos_session", SessionAbsoluteTimeout: 45 * time.Minute}
 	f := newAuthFixture(t, cfg)
 	cookie := f.login(t)
-	if cookie.Name != "peopleos_session" || !cookie.HttpOnly {
+	if cookie.Name != "peopleos_session" || !cookie.HttpOnly || cookie.MaxAge != int(45*time.Minute/time.Second) {
 		t.Fatalf("cookie = %+v", cookie)
 	}
 	rec := httptest.NewRecorder()

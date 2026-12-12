@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -35,9 +36,16 @@ type Harness struct {
 	LogOutput *bytes.Buffer
 }
 
+func testDBURL() string {
+	if v := os.Getenv("TEST_ISOLATION_DATABASE_URL"); v != "" {
+		return v
+	}
+	return "postgres://peopleos:peopleos_dev@localhost:5432/peopleos_iso_test?sslmode=disable"
+}
+
 func New(t *testing.T) *Harness {
 	t.Helper()
-	base := integration.New(t)
+	base := integration.NewWithDBURL(t, testDBURL())
 	ctx := context.Background()
 	h := &Harness{
 		Harness:   base,

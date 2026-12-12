@@ -1,5 +1,6 @@
 TEST_DATABASE_URL ?= postgres://peopleos:peopleos_dev@localhost:5432/peopleos_test?sslmode=disable
-export TEST_DATABASE_URL
+TEST_ISOLATION_DATABASE_URL ?= postgres://peopleos:peopleos_dev@localhost:5432/peopleos_iso_test?sslmode=disable
+export TEST_DATABASE_URL TEST_ISOLATION_DATABASE_URL
 
 .PHONY: build test-unit test-integration test-isolation db-up db-down migrate-up check lint vuln secrets
 

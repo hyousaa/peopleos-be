@@ -104,9 +104,17 @@ func (s *UserService) List(ctx context.Context, q database.Querier, tenantID uui
 	if err != nil {
 		return nil, 0, err
 	}
+	ids := make([]uuid.UUID, 0, len(users))
+	for _, user := range users {
+		ids = append(ids, user.ID)
+	}
+	rolesByUser, err := s.roles.RolesForUsers(ctx, tenantID, ids)
+	if err != nil {
+		return nil, 0, err
+	}
 	views := make([]UserView, 0, len(users))
 	for _, user := range users {
-		views = append(views, UserView{ID: user.ID, Email: user.Email, State: user.State, EmployeeID: user.EmployeeID, Roles: []domain.RoleSummary{}})
+		views = append(views, UserView{ID: user.ID, Email: user.Email, State: user.State, EmployeeID: user.EmployeeID, Roles: rolesByUser[user.ID]})
 	}
 	return views, total, nil
 }
