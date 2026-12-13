@@ -26,6 +26,15 @@ var inventory = []RouteInfo{
 	{Method: "GET", Path: "/api/v1/users", AuthRequired: true, Permission: "user:read"},
 	{Method: "POST", Path: "/api/v1/users", AuthRequired: true, Permission: "user:create"},
 	{Method: "PATCH", Path: "/api/v1/users/:id", AuthRequired: true, Permission: "user:update"},
+	{Method: "GET", Path: "/api/v1/departments", AuthRequired: true, Permission: "organisation:read"},
+	{Method: "POST", Path: "/api/v1/departments", AuthRequired: true, Permission: "department:create"},
+	{Method: "PATCH", Path: "/api/v1/departments/:id", AuthRequired: true, Permission: "department:update"},
+	{Method: "DELETE", Path: "/api/v1/departments/:id", AuthRequired: true, Permission: "department:update"},
+	{Method: "GET", Path: "/api/v1/positions", AuthRequired: true, Permission: "organisation:read"},
+	{Method: "POST", Path: "/api/v1/positions", AuthRequired: true, Permission: "position:create"},
+	{Method: "PATCH", Path: "/api/v1/positions/:id", AuthRequired: true, Permission: "position:update"},
+	{Method: "DELETE", Path: "/api/v1/positions/:id", AuthRequired: true, Permission: "position:update"},
+	{Method: "GET", Path: "/api/v1/organisation/tree", AuthRequired: true, Permission: "organisation:read"},
 }
 
 func RegisteredRoutes() []RouteInfo {
@@ -79,6 +88,24 @@ func routeHandler(route RouteInfo, deps *Dependencies) gin.HandlerFunc {
 		return deps.Handler.CreateUser
 	case route.Path == "/api/v1/users/:id":
 		return deps.Handler.UpdateUser
+	case route.Path == "/api/v1/departments" && route.Method == "GET":
+		return deps.OrgHandler.ListDepartments
+	case route.Path == "/api/v1/departments" && route.Method == "POST":
+		return deps.OrgHandler.CreateDepartment
+	case route.Path == "/api/v1/departments/:id" && route.Method == "PATCH":
+		return deps.OrgHandler.UpdateDepartment
+	case route.Path == "/api/v1/departments/:id":
+		return deps.OrgHandler.DeleteDepartment
+	case route.Path == "/api/v1/positions" && route.Method == "GET":
+		return deps.OrgHandler.ListPositions
+	case route.Path == "/api/v1/positions" && route.Method == "POST":
+		return deps.OrgHandler.CreatePosition
+	case route.Path == "/api/v1/positions/:id" && route.Method == "PATCH":
+		return deps.OrgHandler.UpdatePosition
+	case route.Path == "/api/v1/positions/:id":
+		return deps.OrgHandler.DeletePosition
+	case route.Path == "/api/v1/organisation/tree":
+		return deps.OrgHandler.Tree
 	default:
 		panic("no handler registered for " + route.Method + " " + route.Path)
 	}

@@ -6,8 +6,8 @@ import (
 
 	"github.com/google/uuid"
 
-	authdomain "github.com/hyousaa/peopleos-be/internal/modules/authorization/domain"
 	authpostgres "github.com/hyousaa/peopleos-be/internal/modules/authorization/adapter/postgres"
+	authdomain "github.com/hyousaa/peopleos-be/internal/modules/authorization/domain"
 )
 
 func TestCatalogueMatchesSeed(t *testing.T) {

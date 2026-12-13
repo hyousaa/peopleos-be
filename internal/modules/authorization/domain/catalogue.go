@@ -5,6 +5,7 @@ import "sort"
 var cataloguePairs = [][2]string{
 	{"user", "read"}, {"user", "create"}, {"user", "update"}, {"user", "deactivate"},
 	{"role", "read"}, {"role", "create"}, {"role", "update"}, {"role", "deactivate"},
+	{"organisation", "read"},
 	{"department", "read"}, {"department", "create"}, {"department", "update"}, {"department", "deactivate"},
 	{"position", "read"}, {"position", "create"}, {"position", "update"}, {"position", "deactivate"},
 	{"employee", "read"}, {"employee", "create"}, {"employee", "update"}, {"employee", "change-request"}, {"employee", "change-status"},

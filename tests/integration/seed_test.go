@@ -40,7 +40,7 @@ func TestDemoSeedIsIdempotent(t *testing.T) {
 	assertCount(t, ctx, h, `SELECT count(*) FROM tenants`, 2)
 	assertCount(t, ctx, h, `SELECT count(*) FROM roles`, 10)
 	assertCount(t, ctx, h, `SELECT count(*) FROM users`, 6)
-	assertCount(t, ctx, h, `SELECT count(*) FROM role_permissions WHERE role_id IN (SELECT id FROM roles WHERE name = 'System Administrator')`, 68)
+	assertCount(t, ctx, h, `SELECT count(*) FROM role_permissions WHERE role_id IN (SELECT id FROM roles WHERE name = 'System Administrator')`, 70)
 }
 
 func TestSeededUsersCanLoginAndMeReturnsRole(t *testing.T) {

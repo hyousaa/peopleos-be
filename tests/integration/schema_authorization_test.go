@@ -24,7 +24,7 @@ func TestAuthorizationSchemaConstraints(t *testing.T) {
 	if err := h.Pool.QueryRow(ctx, `SELECT count(*) FROM permissions`).Scan(&count); err != nil {
 		t.Fatal(err)
 	}
-	if count != 34 {
+	if count != 35 {
 		t.Fatalf("permission count = %d", count)
 	}
 	if _, err := h.Pool.Exec(ctx, `INSERT INTO permissions (resource, action) VALUES ('user', 'read')`); err == nil {
