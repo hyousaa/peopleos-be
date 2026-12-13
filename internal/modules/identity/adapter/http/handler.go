@@ -45,14 +45,18 @@ func (h *Handler) Login(c *gin.Context) {
 	var user domain.User
 	var loginErr error
 	err := h.tx.WithinTx(c.Request.Context(), func(q database.Querier) error {
-		raw, user, loginErr = h.login.Login(c.Request.Context(), q, req.Email, req.Password, net.ParseIP(c.ClientIP()), c.GetString("request_id"))
-		if errors.Is(loginErr, domain.ErrInvalidCredentials) {
+		raw, user, loginErr = h.login.Login(c.Request.Context(), q, req.Email, req.Password, req.Tenant, net.ParseIP(c.ClientIP()), c.GetString("request_id"))
+		if errors.Is(loginErr, domain.ErrInvalidCredentials) || errors.Is(loginErr, domain.ErrTenantRequired) {
 			return nil
 		}
 		return loginErr
 	})
 	if err != nil {
 		httpx.WriteError(c, http.StatusInternalServerError, "INTERNAL", "internal error")
+		return
+	}
+	if errors.Is(loginErr, domain.ErrTenantRequired) {
+		httpx.WriteError(c, http.StatusConflict, "TENANT_REQUIRED", "this email exists in more than one tenant; supply the tenant")
 		return
 	}
 	if loginErr != nil {

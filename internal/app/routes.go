@@ -12,6 +12,7 @@ type RouteInfo struct {
 
 var inventory = []RouteInfo{
 	{Method: "GET", Path: "/healthz", Public: true},
+	{Method: "GET", Path: "/readyz", Public: true},
 	{Method: "POST", Path: "/api/v1/auth/login", Public: true},
 	{Method: "POST", Path: "/api/v1/auth/logout", AuthRequired: true},
 	{Method: "POST", Path: "/api/v1/auth/password-reset", Public: true},
@@ -35,7 +36,7 @@ func RegisteredRoutes() []RouteInfo {
 
 func registerRoutes(r *gin.Engine, deps *Dependencies) {
 	for _, route := range inventory {
-		if route.Path == "/healthz" {
+		if route.Path == "/healthz" || route.Path == "/readyz" {
 			continue
 		}
 		handlers := make([]gin.HandlerFunc, 0, 3)

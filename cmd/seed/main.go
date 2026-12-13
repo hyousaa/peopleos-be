@@ -67,9 +67,13 @@ func seed(ctx context.Context, tx pgx.Tx, hash string) error {
 	for _, tenant := range []struct {
 		id   uuid.UUID
 		name string
+		slug string
 		host string
-	}{{acmeID, "Acme", "acme.test"}, {globexID, "Globex", "globex.test"}} {
-		if _, err := tx.Exec(ctx, `INSERT INTO tenants (id, name) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING`, tenant.id, tenant.name); err != nil {
+	}{{acmeID, "Acme", "acme", "acme.test"}, {globexID, "Globex", "globex", "globex.test"}} {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO tenants (id, name, slug) VALUES ($1, $2, $3)
+			ON CONFLICT (id) DO UPDATE SET slug = EXCLUDED.slug
+		`, tenant.id, tenant.name, tenant.slug); err != nil {
 			return err
 		}
 

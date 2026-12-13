@@ -32,7 +32,7 @@ func Load() (Config, error) {
 		LoginMaxFailures:       5,
 		LoginLockout:           15 * time.Minute,
 		ResetTokenTTL:          30 * time.Minute,
-		ExposeResetToken:       os.Getenv("APP_ENV") != "production",
+		ExposeResetToken:       false,
 	}
 	if cfg.DatabaseURL == "" {
 		return Config{}, errors.New("DATABASE_URL is required")
@@ -50,6 +50,13 @@ func Load() (Config, error) {
 			return Config{}, errors.New("RESET_TOKEN_TTL must be a positive duration")
 		}
 		cfg.ResetTokenTTL = ttl
+	}
+	if v := os.Getenv("EXPOSE_RESET_TOKEN"); v != "" {
+		expose, err := strconv.ParseBool(v)
+		if err != nil {
+			return Config{}, errors.New("EXPOSE_RESET_TOKEN must be a boolean")
+		}
+		cfg.ExposeResetToken = expose
 	}
 	return cfg, nil
 }

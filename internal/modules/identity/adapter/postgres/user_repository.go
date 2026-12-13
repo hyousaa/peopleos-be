@@ -18,7 +18,7 @@ func NewUserRepository() *UserRepository {
 	return &UserRepository{}
 }
 
-const userColumns = `id, tenant_id, email, password_hash, state::text, failed_logins, locked_until,
+const userColumns = `users.id, users.tenant_id, users.email, users.password_hash, users.state::text, users.failed_logins, users.locked_until,
 	(SELECT e.id FROM employees e WHERE e.user_id = users.id AND e.tenant_id = users.tenant_id LIMIT 1)`
 
 func scanUser(row pgx.Row) (domain.User, error) {
@@ -36,6 +36,24 @@ func (r *UserRepository) Get(ctx context.Context, q database.Querier, tenantID, 
 
 func (r *UserRepository) FindByEmail(ctx context.Context, q database.Querier, email string) ([]domain.User, error) {
 	rows, err := q.Query(ctx, `SELECT `+userColumns+` FROM users WHERE lower(email) = lower($1)`, email)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var users []domain.User
+	for rows.Next() {
+		user, err := scanUser(rows)
+		if err != nil {
+			return nil, err
+		}
+		users = append(users, user)
+	}
+	return users, rows.Err()
+}
+
+func (r *UserRepository) FindByEmailInTenant(ctx context.Context, q database.Querier, email, tenantSlug string) ([]domain.User, error) {
+	rows, err := q.Query(ctx, `SELECT `+userColumns+` FROM users JOIN tenants t ON t.id = users.tenant_id
+		WHERE lower(users.email) = lower($1) AND lower(t.slug) = lower($2)`, email, tenantSlug)
 	if err != nil {
 		return nil, err
 	}

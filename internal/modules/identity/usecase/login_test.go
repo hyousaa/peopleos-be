@@ -17,6 +17,7 @@ import (
 
 type fakeUserRepo struct {
 	users        []identitydomain.User
+	tenantSlugs  map[uuid.UUID]string
 	failures     int
 	locked       *time.Time
 	failureCalls int
@@ -26,6 +27,16 @@ func (r *fakeUserRepo) FindByEmail(_ context.Context, _ database.Querier, email 
 	var found []identitydomain.User
 	for _, u := range r.users {
 		if strings.EqualFold(u.Email, email) {
+			found = append(found, u)
+		}
+	}
+	return found, nil
+}
+
+func (r *fakeUserRepo) FindByEmailInTenant(_ context.Context, _ database.Querier, email, tenantSlug string) ([]identitydomain.User, error) {
+	var found []identitydomain.User
+	for _, u := range r.users {
+		if strings.EqualFold(u.Email, email) && strings.EqualFold(r.tenantSlugs[u.TenantID], tenantSlug) {
 			found = append(found, u)
 		}
 	}
@@ -107,7 +118,7 @@ func TestLoginFailsWhenAuditWriteFails(t *testing.T) {
 	users.users = []identitydomain.User{{ID: userID, TenantID: tenant, Email: "a@test", PasswordHash: "encoded", State: "active"}}
 	auditor.fail = errors.New("audit unavailable")
 
-	raw, _, err := svc.Login(context.Background(), nil, "a@test", "correct horse battery staple", nil, "req-1")
+	raw, _, err := svc.Login(context.Background(), nil, "a@test", "correct horse battery staple", "", nil, "req-1")
 	if err == nil || raw != "" {
 		t.Fatalf("login must fail when audit fails: raw=%q err=%v", raw, err)
 	}
@@ -118,7 +129,7 @@ func TestLoginSuccessWritesAuditAndSession(t *testing.T) {
 	tenant, userID := uuid.New(), uuid.New()
 	users.users = []identitydomain.User{{ID: userID, TenantID: tenant, Email: "a@test", PasswordHash: "encoded", State: "active"}}
 
-	raw, user, err := svc.Login(context.Background(), nil, "A@TEST", "correct horse battery staple", nil, "req-1")
+	raw, user, err := svc.Login(context.Background(), nil, "A@TEST", "correct horse battery staple", "", nil, "req-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +146,7 @@ func TestWrongPasswordIsGenericAndIncrements(t *testing.T) {
 	tenant, userID := uuid.New(), uuid.New()
 	users.users = []identitydomain.User{{ID: userID, TenantID: tenant, Email: "a@test", PasswordHash: "encoded", State: "active"}}
 
-	_, _, err := svc.Login(context.Background(), nil, "a@test", "wrong", nil, "req-1")
+	_, _, err := svc.Login(context.Background(), nil, "a@test", "wrong", "", nil, "req-1")
 	if !errors.Is(err, identitydomain.ErrInvalidCredentials) {
 		t.Fatalf("err = %v", err)
 	}
@@ -153,7 +164,7 @@ func TestFifthFailureLocksFor15m(t *testing.T) {
 	users.users = []identitydomain.User{{ID: userID, TenantID: tenant, Email: "a@test", PasswordHash: "encoded", State: "active"}}
 
 	for i := 0; i < 5; i++ {
-		if _, _, err := svc.Login(context.Background(), nil, "a@test", "wrong", nil, "req-1"); !errors.Is(err, identitydomain.ErrInvalidCredentials) {
+		if _, _, err := svc.Login(context.Background(), nil, "a@test", "wrong", "", nil, "req-1"); !errors.Is(err, identitydomain.ErrInvalidCredentials) {
 			t.Fatalf("attempt %d: %v", i, err)
 		}
 	}
@@ -171,7 +182,7 @@ func TestInactiveAndSuspendedAreDeniedAndAudited(t *testing.T) {
 		tenant, userID := uuid.New(), uuid.New()
 		users.users = []identitydomain.User{{ID: userID, TenantID: tenant, Email: "a@test", PasswordHash: "encoded", State: state}}
 
-		if _, _, err := svc.Login(context.Background(), nil, "a@test", "correct horse battery staple", nil, "req-1"); !errors.Is(err, identitydomain.ErrInvalidCredentials) {
+		if _, _, err := svc.Login(context.Background(), nil, "a@test", "correct horse battery staple", "", nil, "req-1"); !errors.Is(err, identitydomain.ErrInvalidCredentials) {
 			t.Fatalf("%s: %v", state, err)
 		}
 		if len(auditor.events) != 1 || auditor.events[0].Action != "auth.login_failed" {
@@ -183,7 +194,7 @@ func TestInactiveAndSuspendedAreDeniedAndAudited(t *testing.T) {
 func TestUnknownEmailWritesNoAudit(t *testing.T) {
 	svc, users, auditor, _ := newLoginFixture()
 	users.users = nil
-	if _, _, err := svc.Login(context.Background(), nil, "nobody@test", "wrong", nil, "req-1"); !errors.Is(err, identitydomain.ErrInvalidCredentials) {
+	if _, _, err := svc.Login(context.Background(), nil, "nobody@test", "wrong", "", nil, "req-1"); !errors.Is(err, identitydomain.ErrInvalidCredentials) {
 		t.Fatalf("err = %v", err)
 	}
 	if len(auditor.events) != 0 || users.failureCalls != 0 {
@@ -191,16 +202,50 @@ func TestUnknownEmailWritesNoAudit(t *testing.T) {
 	}
 }
 
-func TestDuplicateEmailAcrossTenantsIsGeneric401(t *testing.T) {
+func TestDuplicateEmailAcrossTenantsRequiresTenant(t *testing.T) {
 	svc, users, auditor, _ := newLoginFixture()
 	users.users = []identitydomain.User{
 		{ID: uuid.New(), TenantID: uuid.New(), Email: "a@test", PasswordHash: "encoded", State: "active"},
 		{ID: uuid.New(), TenantID: uuid.New(), Email: "a@test", PasswordHash: "encoded", State: "active"},
 	}
-	if _, _, err := svc.Login(context.Background(), nil, "a@test", "correct horse battery staple", nil, "req-1"); !errors.Is(err, identitydomain.ErrInvalidCredentials) {
+	if _, _, err := svc.Login(context.Background(), nil, "a@test", "correct horse battery staple", "", nil, "req-1"); !errors.Is(err, identitydomain.ErrTenantRequired) {
 		t.Fatalf("err = %v", err)
 	}
 	if len(auditor.events) != 0 {
 		t.Fatalf("ambiguous login must not audit: %+v", auditor.events)
+	}
+}
+
+func TestTenantSlugResolvesAmbiguousEmail(t *testing.T) {
+	svc, users, auditor, _ := newLoginFixture()
+	tenantA, tenantB := uuid.New(), uuid.New()
+	userA := identitydomain.User{ID: uuid.New(), TenantID: tenantA, Email: "a@test", PasswordHash: "encoded", State: "active"}
+	userB := identitydomain.User{ID: uuid.New(), TenantID: tenantB, Email: "a@test", PasswordHash: "encoded", State: "active"}
+	users.users = []identitydomain.User{userA, userB}
+	users.tenantSlugs = map[uuid.UUID]string{tenantA: "acme", tenantB: "globex"}
+
+	raw, user, err := svc.Login(context.Background(), nil, "a@test", "correct horse battery staple", "globex", nil, "req-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raw == "" || user.ID != userB.ID {
+		t.Fatalf("raw = %q user = %+v", raw, user)
+	}
+	if len(auditor.events) != 1 || auditor.events[0].TenantID != tenantB {
+		t.Fatalf("events = %+v", auditor.events)
+	}
+}
+
+func TestUnknownTenantSlugIsInvalidCredentials(t *testing.T) {
+	svc, users, auditor, _ := newLoginFixture()
+	tenant := uuid.New()
+	users.users = []identitydomain.User{{ID: uuid.New(), TenantID: tenant, Email: "a@test", PasswordHash: "encoded", State: "active"}}
+	users.tenantSlugs = map[uuid.UUID]string{tenant: "acme"}
+
+	if _, _, err := svc.Login(context.Background(), nil, "a@test", "correct horse battery staple", "other", nil, "req-1"); !errors.Is(err, identitydomain.ErrInvalidCredentials) {
+		t.Fatalf("err = %v", err)
+	}
+	if len(auditor.events) != 0 {
+		t.Fatalf("unknown tenant must not audit: %+v", auditor.events)
 	}
 }

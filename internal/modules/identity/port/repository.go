@@ -32,6 +32,7 @@ type ResetRepository interface {
 type UserRepository interface {
 	UserReader
 	FindByEmail(ctx context.Context, q database.Querier, email string) ([]domain.User, error)
+	FindByEmailInTenant(ctx context.Context, q database.Querier, email, tenantSlug string) ([]domain.User, error)
 	Create(ctx context.Context, q database.Querier, user domain.User) error
 	UpdatePassword(ctx context.Context, q database.Querier, tenantID, userID uuid.UUID, hash string) error
 	SetState(ctx context.Context, q database.Querier, tenantID, userID uuid.UUID, state string) error

@@ -35,13 +35,22 @@ func NewLoginService(users port.UserRepository, sessions *SessionService, hasher
 	}
 }
 
-func (s *LoginService) Login(ctx context.Context, q database.Querier, email, password string, ip net.IP, requestID string) (string, domain.User, error) {
-	matches, err := s.users.FindByEmail(ctx, q, email)
+func (s *LoginService) Login(ctx context.Context, q database.Querier, email, password, tenantSlug string, ip net.IP, requestID string) (string, domain.User, error) {
+	var matches []domain.User
+	var err error
+	if tenantSlug != "" {
+		matches, err = s.users.FindByEmailInTenant(ctx, q, email, tenantSlug)
+	} else {
+		matches, err = s.users.FindByEmail(ctx, q, email)
+	}
 	if err != nil {
 		return "", domain.User{}, err
 	}
-	if len(matches) != 1 {
+	if len(matches) == 0 {
 		return "", domain.User{}, domain.ErrInvalidCredentials
+	}
+	if len(matches) > 1 {
+		return "", domain.User{}, domain.ErrTenantRequired
 	}
 	user := matches[0]
 	now := s.clock.Now()

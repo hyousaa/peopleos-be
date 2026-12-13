@@ -4,6 +4,7 @@ import "errors"
 
 var (
 	ErrInvalidCredentials = errors.New("invalid credentials")
+	ErrTenantRequired     = errors.New("tenant required")
 	ErrInvalidResetToken  = errors.New("invalid reset token")
 	ErrAccountExists      = errors.New("account exists")
 	ErrRoleNotFound       = errors.New("role not found")

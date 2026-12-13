@@ -3,6 +3,8 @@ package integration
 import (
 	"context"
 	"errors"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/hyousaa/peopleos-be/internal/app"
 	auditpostgres "github.com/hyousaa/peopleos-be/internal/modules/audit/adapter/postgres"
 	identitypassword "github.com/hyousaa/peopleos-be/internal/modules/identity/adapter/password"
 	identitypostgres "github.com/hyousaa/peopleos-be/internal/modules/identity/adapter/postgres"
@@ -64,6 +67,56 @@ func TestHTTPLoginLocksAndAuditsFailures(t *testing.T) {
 	}
 }
 
+func TestHTTPLoginRequiresTenantForAmbiguousEmail(t *testing.T) {
+	h := New(t)
+	h.Reset(t)
+	ctx := context.Background()
+
+	hash, err := password.Hash("correct horse battery staple")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tenant := range []struct {
+		slug string
+		id   uuid.UUID
+	}{{"acme", uuid.New()}, {"globex", uuid.New()}} {
+		if _, err := h.Pool.Exec(ctx, `INSERT INTO tenants (id, name, slug) VALUES ($1, $2, $3)`, tenant.id, tenant.slug, tenant.slug); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.Pool.Exec(ctx, `INSERT INTO users (id, tenant_id, email, password_hash) VALUES ($1, $2, $3, $4)`,
+			uuid.New(), tenant.id, "shared@example.test", hash); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	cfg := config.Config{DatabaseURL: h.DBURL, SessionCookieName: "peopleos_session"}
+	router := app.NewAPIRouter(app.NewDependencies(cfg, slog.New(slog.NewJSONHandler(io.Discard, nil)), h.Pool))
+
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/auth/login",
+		strings.NewReader(`{"email":"shared@example.test","password":"correct horse battery staple"}`)))
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "TENANT_REQUIRED") {
+		t.Fatalf("ambiguous login status = %d body = %s", rec.Code, rec.Body.String())
+	}
+
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/auth/login",
+		strings.NewReader(`{"email":"shared@example.test","password":"correct horse battery staple","tenant":"globex"}`)))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("tenant login status = %d body = %s", rec.Code, rec.Body.String())
+	}
+	if len(rec.Result().Cookies()) == 0 {
+		t.Fatal("tenant login did not set a cookie")
+	}
+
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/auth/login",
+		strings.NewReader(`{"email":"shared@example.test","password":"correct horse battery staple","tenant":"nobody"}`)))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unknown tenant status = %d body = %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestLoginWritesAuditAndLocksAfterFailures(t *testing.T) {
 	h := New(t)
 	h.Reset(t)
@@ -86,7 +139,7 @@ func TestLoginWritesAuditAndLocksAfterFailures(t *testing.T) {
 	auditor := auditpostgres.NewWriter(clock.Real{})
 	svc := usecase.NewLoginService(users, usecase.NewSessionService(sessions, sessions, clock.Real{}, 30*time.Minute, 12*time.Hour), identitypassword.NewArgon2id(), auditor, clock.Real{}, 5, 15*time.Minute)
 
-	if _, _, err := svc.Login(ctx, h.Pool, "login@example.test", "wrong", nil, "req-1"); !errors.Is(err, identitydomain.ErrInvalidCredentials) {
+	if _, _, err := svc.Login(ctx, h.Pool, "login@example.test", "wrong", "", nil, "req-1"); !errors.Is(err, identitydomain.ErrInvalidCredentials) {
 		t.Fatalf("wrong password: %v", err)
 	}
 	var failed int
@@ -105,7 +158,7 @@ func TestLoginWritesAuditAndLocksAfterFailures(t *testing.T) {
 	}
 
 	for i := 0; i < 4; i++ {
-		if _, _, err := svc.Login(ctx, h.Pool, "login@example.test", "wrong", nil, "req-1"); !errors.Is(err, identitydomain.ErrInvalidCredentials) {
+		if _, _, err := svc.Login(ctx, h.Pool, "login@example.test", "wrong", "", nil, "req-1"); !errors.Is(err, identitydomain.ErrInvalidCredentials) {
 			t.Fatalf("attempt %d: %v", i, err)
 		}
 	}
@@ -117,12 +170,12 @@ func TestLoginWritesAuditAndLocksAfterFailures(t *testing.T) {
 		t.Fatal("fifth failure must lock the account")
 	}
 
-	raw, _, err := svc.Login(ctx, h.Pool, "login@example.test", "correct horse battery staple", nil, "req-1")
+	raw, _, err := svc.Login(ctx, h.Pool, "login@example.test", "correct horse battery staple", "", nil, "req-1")
 	if !errors.Is(err, identitydomain.ErrInvalidCredentials) || raw != "" {
 		t.Fatalf("locked account must stay locked: raw=%q err=%v", raw, err)
 	}
 
-	if _, _, err := svc.Login(ctx, h.Pool, "unknown@example.test", "wrong", nil, "req-1"); !errors.Is(err, identitydomain.ErrInvalidCredentials) {
+	if _, _, err := svc.Login(ctx, h.Pool, "unknown@example.test", "wrong", "", nil, "req-1"); !errors.Is(err, identitydomain.ErrInvalidCredentials) {
 		t.Fatalf("unknown email: %v", err)
 	}
 	var total int

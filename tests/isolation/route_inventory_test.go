@@ -18,6 +18,7 @@ func TestEveryRouteIsProtected(t *testing.T) {
 func TestPublicAllowListIsExact(t *testing.T) {
 	want := map[string]bool{
 		"GET /healthz":                             true,
+		"GET /readyz":                              true,
 		"POST /api/v1/auth/login":                  true,
 		"POST /api/v1/auth/password-reset":         true,
 		"POST /api/v1/auth/password-reset/confirm": true,
@@ -39,7 +40,7 @@ func TestPublicAllowListIsExact(t *testing.T) {
 
 func TestBusinessRoutesNameAPermission(t *testing.T) {
 	for _, route := range app.RegisteredRoutes() {
-		if strings.HasPrefix(route.Path, "/api/v1/auth") || route.Path == "/api/v1/me" || route.Path == "/healthz" {
+		if strings.HasPrefix(route.Path, "/api/v1/auth") || route.Path == "/api/v1/me" || route.Path == "/healthz" || route.Path == "/readyz" {
 			continue
 		}
 		if route.Permission == "" {

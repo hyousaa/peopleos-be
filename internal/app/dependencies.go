@@ -20,12 +20,14 @@ import (
 	"github.com/hyousaa/peopleos-be/internal/platform/clock"
 	"github.com/hyousaa/peopleos-be/internal/platform/config"
 	"github.com/hyousaa/peopleos-be/internal/platform/database"
+	"github.com/hyousaa/peopleos-be/internal/platform/httpx"
 	"github.com/hyousaa/peopleos-be/internal/platform/requestctx"
 )
 
 type Dependencies struct {
 	Config        config.Config
 	Logger        *slog.Logger
+	Pool          *pgxpool.Pool
 	DB            database.Querier
 	Transactor    database.Transactor
 	Login         *usecase.LoginService
@@ -98,6 +100,7 @@ func NewDependencies(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool)
 	return &Dependencies{
 		Config:        cfg,
 		Logger:        logger,
+		Pool:          pool,
 		DB:            pool,
 		Transactor:    tx,
 		Login:         login,
@@ -115,6 +118,7 @@ func NewDependencies(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool)
 
 func NewAPIRouter(deps *Dependencies) *gin.Engine {
 	r := NewRouter(deps.Config, deps.Logger)
+	r.GET("/readyz", httpx.Ready(deps.Pool))
 	r.Use(TenantGuard(deps.Logger))
 	registerRoutes(r, deps)
 	return r
