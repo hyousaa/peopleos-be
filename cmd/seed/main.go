@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -32,6 +33,7 @@ var seededUsers = []struct {
 	role  string
 }{
 	{"admin", "System Administrator"},
+	{"admin", "HR Administrator"},
 	{"manager", "Department Manager"},
 	{"employee", "Employee"},
 }
@@ -118,9 +120,9 @@ func seed(ctx context.Context, tx pgx.Tx, hash string) error {
 		}
 
 		for _, leaveType := range []struct {
-			key   string
-			name  string
-			days  float64
+			key  string
+			name string
+			days float64
 		}{
 			{"annual", "Annual", 20},
 			{"sick", "Sick", 10},
@@ -134,28 +136,98 @@ func seed(ctx context.Context, tx pgx.Tx, hash string) error {
 			}
 		}
 
-		definitionID := deterministicID(tenant.id, "workflow:Leave")
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO workflow_definitions (id, tenant_id, name) VALUES ($1, $2, 'Leave')
-			ON CONFLICT (id) DO NOTHING
-		`, definitionID, tenant.id); err != nil {
-			return err
+		departments := map[string]uuid.UUID{
+			"engineering": deterministicID(tenant.id, "department:engineering"),
+			"operations":  deterministicID(tenant.id, "department:operations"),
 		}
-		versionID := deterministicID(tenant.id, "workflow:Leave:v1")
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO workflow_versions (id, tenant_id, definition_id, version_number, is_active)
-			VALUES ($1, $2, $3, 1, true)
-			ON CONFLICT (id) DO NOTHING
-		`, versionID, tenant.id, definitionID); err != nil {
-			return err
-		}
-		for order, rule := range []string{"manager", "role:HR Administrator"} {
+		for key, name := range map[string]string{"engineering": "Engineering", "operations": "Operations"} {
 			if _, err := tx.Exec(ctx, `
-				INSERT INTO workflow_steps (id, tenant_id, version_id, step_order, approver_rule)
-				VALUES ($1, $2, $3, $4, $5)
-				ON CONFLICT (version_id, step_order) DO NOTHING
-			`, deterministicID(tenant.id, fmt.Sprintf("workflow:Leave:step:%d", order+1)), tenant.id, versionID, order+1, rule); err != nil {
+				INSERT INTO departments (id, tenant_id, name) VALUES ($1, $2, $3)
+				ON CONFLICT (id) DO NOTHING
+			`, departments[key], tenant.id, name); err != nil {
 				return err
+			}
+		}
+
+		positions := map[string]uuid.UUID{
+			"engineer":   deterministicID(tenant.id, "position:engineer"),
+			"manager":    deterministicID(tenant.id, "position:manager"),
+			"hr-partner": deterministicID(tenant.id, "position:hr-partner"),
+		}
+		for key, title := range map[string]string{"engineer": "Engineer", "manager": "Manager", "hr-partner": "HR Partner"} {
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO positions (id, tenant_id, title) VALUES ($1, $2, $3)
+				ON CONFLICT (id) DO NOTHING
+			`, positions[key], tenant.id, title); err != nil {
+				return err
+			}
+		}
+
+		employeeIDs := map[string]uuid.UUID{
+			"admin":    deterministicID(tenant.id, "employee:admin"),
+			"manager":  deterministicID(tenant.id, "employee:manager"),
+			"employee": deterministicID(tenant.id, "employee:employee"),
+		}
+		managerEmployeeID := employeeIDs["manager"]
+		seededEmployees := []struct {
+			local      string
+			number     string
+			department uuid.UUID
+			position   uuid.UUID
+			manager    *uuid.UUID
+		}{
+			{"admin", "A-001", departments["operations"], positions["hr-partner"], nil},
+			{"manager", "M-001", departments["engineering"], positions["manager"], nil},
+			{"employee", "E-001", departments["engineering"], positions["engineer"], &managerEmployeeID},
+		}
+		for _, employee := range seededEmployees {
+			userID := deterministicID(tenant.id, "user:"+employee.local)
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO employees (id, tenant_id, employee_number, work_email, full_name, department_id, position_id, manager_id, user_id, status, hired_on)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'active', current_date)
+				ON CONFLICT (id) DO NOTHING
+			`, employeeIDs[employee.local], tenant.id, employee.number, employee.local+"@"+tenant.host,
+				strings.ToUpper(employee.local[:1])+employee.local[1:], employee.department, employee.position,
+				employee.manager, userID); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.Exec(ctx, `UPDATE departments SET manager_employee_id = $1 WHERE tenant_id = $2 AND id = $3`,
+			managerEmployeeID, tenant.id, departments["engineering"]); err != nil {
+			return err
+		}
+
+		for _, definition := range []struct {
+			name  string
+			rules []string
+		}{
+			{"Onboarding", []string{"manager", "role:HR Administrator"}},
+			{"Employee change", []string{"manager"}},
+			{"Leave", []string{"manager", "role:HR Administrator"}},
+		} {
+			definitionID := deterministicID(tenant.id, "workflow:"+definition.name)
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO workflow_definitions (id, tenant_id, name) VALUES ($1, $2, $3)
+				ON CONFLICT (id) DO NOTHING
+			`, definitionID, tenant.id, definition.name); err != nil {
+				return err
+			}
+			versionID := deterministicID(tenant.id, "workflow:"+definition.name+":v1")
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO workflow_versions (id, tenant_id, definition_id, version_number, is_active)
+				VALUES ($1, $2, $3, 1, true)
+				ON CONFLICT (id) DO NOTHING
+			`, versionID, tenant.id, definitionID); err != nil {
+				return err
+			}
+			for order, rule := range definition.rules {
+				if _, err := tx.Exec(ctx, `
+					INSERT INTO workflow_steps (id, tenant_id, version_id, step_order, approver_rule)
+					VALUES ($1, $2, $3, $4, $5)
+					ON CONFLICT (version_id, step_order) DO NOTHING
+				`, deterministicID(tenant.id, fmt.Sprintf("workflow:%s:step:%d", definition.name, order+1)), tenant.id, versionID, order+1, rule); err != nil {
+					return err
+				}
 			}
 		}
 	}

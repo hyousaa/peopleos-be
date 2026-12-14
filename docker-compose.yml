@@ -5,6 +5,8 @@ services:
       POSTGRES_USER: peopleos
       POSTGRES_PASSWORD: peopleos_dev
       POSTGRES_DB: peopleos
+    ports:
+      - "5432:5432"
     volumes:
       - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
       - peopleos-db:/var/lib/postgresql/data
@@ -30,7 +32,7 @@ services:
     command: ["/app/seed"]
     environment:
       DATABASE_URL: postgres://peopleos:peopleos_dev@db:5432/peopleos?sslmode=disable
-      SEED_PASSWORD: ${SEED_PASSWORD:?SEED_PASSWORD is required for the demo seed}
+      SEED_PASSWORD: ${SEED_PASSWORD:-}
       APP_ENV: demo
     depends_on:
       migrate:

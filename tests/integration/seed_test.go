@@ -41,6 +41,13 @@ func TestDemoSeedIsIdempotent(t *testing.T) {
 	assertCount(t, ctx, h, `SELECT count(*) FROM roles`, 10)
 	assertCount(t, ctx, h, `SELECT count(*) FROM users`, 6)
 	assertCount(t, ctx, h, `SELECT count(*) FROM role_permissions WHERE role_id IN (SELECT id FROM roles WHERE name = 'System Administrator')`, 70)
+	assertCount(t, ctx, h, `SELECT count(*) FROM departments`, 4)
+	assertCount(t, ctx, h, `SELECT count(*) FROM positions`, 6)
+	assertCount(t, ctx, h, `SELECT count(*) FROM employees`, 6)
+	assertCount(t, ctx, h, `SELECT count(*) FROM workflow_definitions`, 6)
+	assertCount(t, ctx, h, `SELECT count(*) FROM workflow_steps`, 10)
+	assertCount(t, ctx, h, `SELECT count(*) FROM employees e WHERE e.work_email = 'employee@acme.test' AND e.manager_id IS NOT NULL`, 1)
+	assertCount(t, ctx, h, `SELECT count(*) FROM employees e JOIN users u ON u.id = e.user_id AND u.tenant_id = e.tenant_id WHERE e.work_email = 'manager@acme.test'`, 1)
 }
 
 func TestSeededUsersCanLoginAndMeReturnsRole(t *testing.T) {
