@@ -116,6 +116,48 @@ func seed(ctx context.Context, tx pgx.Tx, hash string) error {
 				return err
 			}
 		}
+
+		for _, leaveType := range []struct {
+			key   string
+			name  string
+			days  float64
+		}{
+			{"annual", "Annual", 20},
+			{"sick", "Sick", 10},
+		} {
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO leave_types (id, tenant_id, name, annual_days)
+				VALUES ($1, $2, $3, $4)
+				ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, annual_days = EXCLUDED.annual_days, deleted_at = NULL
+			`, deterministicID(tenant.id, "leave-type:"+leaveType.key), tenant.id, leaveType.name, leaveType.days); err != nil {
+				return err
+			}
+		}
+
+		definitionID := deterministicID(tenant.id, "workflow:Leave")
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO workflow_definitions (id, tenant_id, name) VALUES ($1, $2, 'Leave')
+			ON CONFLICT (id) DO NOTHING
+		`, definitionID, tenant.id); err != nil {
+			return err
+		}
+		versionID := deterministicID(tenant.id, "workflow:Leave:v1")
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO workflow_versions (id, tenant_id, definition_id, version_number, is_active)
+			VALUES ($1, $2, $3, 1, true)
+			ON CONFLICT (id) DO NOTHING
+		`, versionID, tenant.id, definitionID); err != nil {
+			return err
+		}
+		for order, rule := range []string{"manager", "role:HR Administrator"} {
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO workflow_steps (id, tenant_id, version_id, step_order, approver_rule)
+				VALUES ($1, $2, $3, $4, $5)
+				ON CONFLICT (version_id, step_order) DO NOTHING
+			`, deterministicID(tenant.id, fmt.Sprintf("workflow:Leave:step:%d", order+1)), tenant.id, versionID, order+1, rule); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }

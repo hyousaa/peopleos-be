@@ -21,6 +21,11 @@ type CreateEmployeeRequest struct {
 	HiredOn        string  `json:"hired_on" binding:"required"`
 }
 
+type ChangeRequest struct {
+	Field    string          `json:"field" binding:"required"`
+	NewValue json.RawMessage `json:"new_value" binding:"required"`
+}
+
 type EmployeeDTO struct {
 	ID             uuid.UUID  `json:"id"`
 	EmployeeNumber string     `json:"employee_number"`

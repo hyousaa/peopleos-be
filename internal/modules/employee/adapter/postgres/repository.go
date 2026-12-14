@@ -148,6 +148,60 @@ func exists(ctx context.Context, q database.Querier, query string, tenantID, id 
 	return result, err
 }
 
+func (r *Repository) InstanceForChange(ctx context.Context, q database.Querier, tenantID, instanceID uuid.UUID) (uuid.UUID, []byte, error) {
+	var employeeID uuid.UUID
+	var payload []byte
+	err := q.QueryRow(ctx, `
+		SELECT COALESCE(subject_employee_id, requester_employee_id), payload
+		FROM workflow_instances
+		WHERE tenant_id = $1 AND id = $2 AND request_type = 'employee_change'
+	`, tenantID, instanceID).Scan(&employeeID, &payload)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, nil, domain.ErrInstanceNotFound
+	}
+	return employeeID, payload, err
+}
+
+func (r *Repository) ApplyField(ctx context.Context, q database.Querier, tenantID, employeeID uuid.UUID, field, value string) error {
+	var err error
+	switch field {
+	case "full_name":
+		_, err = q.Exec(ctx, `UPDATE employees SET full_name = $1 WHERE tenant_id = $2 AND id = $3`, value, tenantID, employeeID)
+	case "work_email":
+		_, err = q.Exec(ctx, `UPDATE employees SET work_email = $1 WHERE tenant_id = $2 AND id = $3`, value, tenantID, employeeID)
+	case "department_id":
+		_, err = q.Exec(ctx, `UPDATE employees SET department_id = $1::uuid WHERE tenant_id = $2 AND id = $3`, value, tenantID, employeeID)
+	case "position_id":
+		_, err = q.Exec(ctx, `UPDATE employees SET position_id = $1::uuid WHERE tenant_id = $2 AND id = $3`, value, tenantID, employeeID)
+	case "manager_id":
+		_, err = q.Exec(ctx, `UPDATE employees SET manager_id = NULLIF($1,'')::uuid WHERE tenant_id = $2 AND id = $3`, value, tenantID, employeeID)
+	default:
+		return domain.ErrFieldNotAllowed
+	}
+	return err
+}
+
+func (r *Repository) CreateChange(ctx context.Context, q database.Querier, tenantID, employeeID, instanceID uuid.UUID, field string, before, after []byte) error {
+	_, err := q.Exec(ctx, `
+		INSERT INTO employee_changes (tenant_id, employee_id, instance_id, field, old_value, new_value, applied_at)
+		VALUES ($1, $2, $3, $4, $5, $6, now())
+	`, tenantID, employeeID, instanceID, field, before, after)
+	return err
+}
+
+func (r *Repository) DefinitionIDByName(ctx context.Context, q database.Querier, tenantID uuid.UUID, name string) (uuid.UUID, error) {
+	var id uuid.UUID
+	err := q.QueryRow(ctx, `
+		SELECT d.id FROM workflow_definitions d
+		JOIN workflow_versions v ON v.tenant_id = d.tenant_id AND v.definition_id = d.id
+		WHERE d.tenant_id = $1 AND lower(d.name) = lower($2) AND v.is_active LIMIT 1
+	`, tenantID, name).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, domain.ErrWorkflowNotConfigured
+	}
+	return id, err
+}
+
 func (r *Repository) History(ctx context.Context, q database.Querier, tenantID, employeeID uuid.UUID) ([]domain.HistoryEntry, error) {
 	rows, err := q.Query(ctx, `
 		SELECT action, actor_user_id, occurred_at, before_value, after_value

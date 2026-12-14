@@ -27,6 +27,11 @@ type Service struct {
 	scopes  authport.ScopeReader
 	auditor auditport.Writer
 	tx      database.Transactor
+	effect  port.ApprovalEffect
+}
+
+func (s *Service) SetEffect(effect port.ApprovalEffect) {
+	s.effect = effect
 }
 
 func NewService(repo port.Repository, scopes authport.ScopeReader, auditor auditport.Writer, tx database.Transactor) *Service {
@@ -41,7 +46,7 @@ type SubmitInput struct {
 }
 
 func (s *Service) Submit(ctx context.Context, tenantID, actorID uuid.UUID, input SubmitInput, requestID string, ip net.IP) (domain.Instance, error) {
-	if input.RequestType != "onboarding" && input.RequestType != "employee_change" {
+	if input.RequestType != "onboarding" && input.RequestType != "employee_change" && input.RequestType != "leave" {
 		return domain.Instance{}, domain.ErrPayloadInvalid
 	}
 	payload, err := normalisePayload(input.Payload)
@@ -215,6 +220,11 @@ func (s *Service) Decide(ctx context.Context, tenantID, actorID, taskID uuid.UUI
 				return err
 			}
 			instance.Status = domain.StatusApproved
+			if s.effect != nil {
+				if err := s.effect.Apply(ctx, q, tenantID, instance.ID); err != nil {
+					return err
+				}
+			}
 			return s.audit(ctx, q, tenantID, actorID, "request.approved", instance.ID, map[string]any{
 				"status": domain.StatusApproved,
 			}, requestID, ip)

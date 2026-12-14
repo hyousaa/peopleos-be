@@ -43,7 +43,7 @@ func newEmployeeFixture(t *testing.T) *employeeFixture {
 		t.Fatal(err)
 	}
 	actor := newUser(t, h, tenant, "tenant")
-	svc := empusecase.NewService(emppostgres.NewRepository(), authpostgres.NewScopeReader(h.Pool), auditpostgres.NewWriter(clock.Real{}), database.NewTransactor(h.Pool))
+	svc := empusecase.NewService(emppostgres.NewRepository(), authpostgres.NewScopeReader(h.Pool), auditpostgres.NewWriter(clock.Real{}), database.NewTransactor(h.Pool), nil)
 	return &employeeFixture{h: h, svc: svc, tenant: tenant, actor: actor, dept: dept, position: position}
 }
 

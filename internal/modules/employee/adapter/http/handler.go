@@ -11,6 +11,7 @@ import (
 
 	"github.com/hyousaa/peopleos-be/internal/modules/employee/domain"
 	"github.com/hyousaa/peopleos-be/internal/modules/employee/usecase"
+	requestdomain "github.com/hyousaa/peopleos-be/internal/modules/request/domain"
 	"github.com/hyousaa/peopleos-be/internal/platform/database"
 	"github.com/hyousaa/peopleos-be/internal/platform/httpx"
 	"github.com/hyousaa/peopleos-be/internal/platform/requestctx"
@@ -110,6 +111,26 @@ func (h *Handler) Get(c *gin.Context) {
 	c.JSON(http.StatusOK, employeeDTO(employee))
 }
 
+func (h *Handler) SubmitChange(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		httpx.WriteError(c, http.StatusBadRequest, "INVALID_ID", "invalid employee id")
+		return
+	}
+	var req ChangeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpx.WriteError(c, http.StatusBadRequest, "INVALID_REQUEST", "field and new_value are required")
+		return
+	}
+	principal, _ := requestctx.Get(c.Request.Context())
+	instanceID, err := h.employees.SubmitChange(c.Request.Context(), h.db, principal.TenantID, principal.UserID, id, req.Field, req.NewValue, c.GetString("request_id"), net.ParseIP(c.ClientIP()))
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"id": instanceID, "status": "in_review"})
+}
+
 func (h *Handler) History(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
@@ -184,6 +205,16 @@ func writeError(c *gin.Context, err error) {
 		httpx.WriteError(c, http.StatusUnprocessableEntity, "MANAGER_NOT_FOUND", "manager not found in tenant")
 	case errors.Is(err, domain.ErrInvalidEmployeeInput):
 		httpx.WriteError(c, http.StatusUnprocessableEntity, "INVALID_EMPLOYEE", "invalid employee fields")
+	case errors.Is(err, domain.ErrFieldNotAllowed):
+		httpx.WriteError(c, http.StatusUnprocessableEntity, "EMPLOYEE_FIELD_NOT_ALLOWED", "this field cannot be changed by request")
+	case errors.Is(err, domain.ErrInvalidFieldValue):
+		httpx.WriteError(c, http.StatusUnprocessableEntity, "INVALID_FIELD_VALUE", "the new value is invalid for this field")
+	case errors.Is(err, domain.ErrWorkflowNotConfigured):
+		httpx.WriteError(c, http.StatusUnprocessableEntity, "WORKFLOW_NOT_CONFIGURED", "no active Employee change workflow is configured")
+	case errors.Is(err, requestdomain.ErrApproverUnresolved):
+		httpx.WriteError(c, http.StatusUnprocessableEntity, "WORKFLOW_APPROVER_UNRESOLVED", "the configured approver rule does not resolve")
+	case errors.Is(err, requestdomain.ErrSelfApproval):
+		httpx.WriteError(c, http.StatusUnprocessableEntity, "BR-018", "self-approval is not allowed")
 	default:
 		httpx.WriteError(c, http.StatusInternalServerError, "INTERNAL", "internal error")
 	}

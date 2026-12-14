@@ -20,11 +20,15 @@ import (
 	identitypassword "github.com/hyousaa/peopleos-be/internal/modules/identity/adapter/password"
 	identitypostgres "github.com/hyousaa/peopleos-be/internal/modules/identity/adapter/postgres"
 	"github.com/hyousaa/peopleos-be/internal/modules/identity/usecase"
+	leavehttp "github.com/hyousaa/peopleos-be/internal/modules/leave/adapter/http"
+	leavepostgres "github.com/hyousaa/peopleos-be/internal/modules/leave/adapter/postgres"
+	leaveusecase "github.com/hyousaa/peopleos-be/internal/modules/leave/usecase"
 	orghttp "github.com/hyousaa/peopleos-be/internal/modules/organization/adapter/http"
 	orgpostgres "github.com/hyousaa/peopleos-be/internal/modules/organization/adapter/postgres"
 	orgusecase "github.com/hyousaa/peopleos-be/internal/modules/organization/usecase"
 	reqhttp "github.com/hyousaa/peopleos-be/internal/modules/request/adapter/http"
 	reqpostgres "github.com/hyousaa/peopleos-be/internal/modules/request/adapter/postgres"
+	reqport "github.com/hyousaa/peopleos-be/internal/modules/request/port"
 	requsecase "github.com/hyousaa/peopleos-be/internal/modules/request/usecase"
 	wfhttp "github.com/hyousaa/peopleos-be/internal/modules/workflow/adapter/http"
 	wfpostgres "github.com/hyousaa/peopleos-be/internal/modules/workflow/adapter/postgres"
@@ -59,6 +63,8 @@ type Dependencies struct {
 	WfHandler     *wfhttp.Handler
 	Requests      *requsecase.Service
 	ReqHandler    *reqhttp.Handler
+	Leaves        *leaveusecase.Service
+	LeaveHandler  *leavehttp.Handler
 	Authenticator SessionAuthenticator
 }
 
@@ -114,12 +120,20 @@ func NewDependencies(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool)
 	roleHandler := rolehttp.NewHandler(roles)
 	organisation := orgusecase.NewService(orgpostgres.NewRepository(), auditpostgres.NewWriter(clk), tx)
 	orgHandler := orghttp.NewHandler(organisation, pool)
-	employees := empusecase.NewService(emppostgres.NewRepository(), authpostgres.NewScopeReader(pool), auditpostgres.NewWriter(clk), tx)
-	empHandler := emphttp.NewHandler(employees, pool)
 	workflows := wfusecase.NewService(wfpostgres.NewRepository(), auditpostgres.NewWriter(clk), tx)
 	wfHandler := wfhttp.NewHandler(workflows, pool)
 	requests := requsecase.NewService(reqpostgres.NewRepository(), authpostgres.NewScopeReader(pool), auditpostgres.NewWriter(clk), tx)
 	reqHandler := reqhttp.NewHandler(requests, pool)
+	employeeRepo := emppostgres.NewRepository()
+	employees := empusecase.NewService(employeeRepo, authpostgres.NewScopeReader(pool), auditpostgres.NewWriter(clk), tx, requests)
+	empHandler := emphttp.NewHandler(employees, pool)
+	leaveRepo := leavepostgres.NewRepository()
+	leaves := leaveusecase.NewService(leaveRepo, requests, auditpostgres.NewWriter(clk))
+	requests.SetEffect(reqport.Effects{
+		leaveusecase.NewEffect(leaveRepo),
+		empusecase.NewChangeEffect(employeeRepo, auditpostgres.NewWriter(clk)),
+	})
+	leaveHandler := leavehttp.NewHandler(leaves, pool)
 	cookieName := cfg.SessionCookieName
 	if cookieName == "" {
 		cookieName = "peopleos_session"
@@ -148,6 +162,8 @@ func NewDependencies(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool)
 		WfHandler:     wfHandler,
 		Requests:      requests,
 		ReqHandler:    reqHandler,
+		Leaves:        leaves,
+		LeaveHandler:  leaveHandler,
 		Authenticator: sessionAuthenticator{sessions: sessions, db: pool, cookieName: cookieName},
 	}
 }

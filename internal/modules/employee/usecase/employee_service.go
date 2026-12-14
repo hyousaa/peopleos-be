@@ -14,6 +14,7 @@ import (
 	authport "github.com/hyousaa/peopleos-be/internal/modules/authorization/port"
 	"github.com/hyousaa/peopleos-be/internal/modules/employee/domain"
 	"github.com/hyousaa/peopleos-be/internal/modules/employee/port"
+	requestusecase "github.com/hyousaa/peopleos-be/internal/modules/request/usecase"
 	"github.com/hyousaa/peopleos-be/internal/platform/database"
 	"github.com/hyousaa/peopleos-be/internal/platform/ids"
 )
@@ -33,14 +34,15 @@ type CreateInput struct {
 }
 
 type Service struct {
-	repo    port.Repository
-	scopes  authport.ScopeReader
-	auditor auditport.Writer
-	tx      database.Transactor
+	repo     port.Repository
+	scopes   authport.ScopeReader
+	auditor  auditport.Writer
+	tx       database.Transactor
+	requests *requestusecase.Service
 }
 
-func NewService(repo port.Repository, scopes authport.ScopeReader, auditor auditport.Writer, tx database.Transactor) *Service {
-	return &Service{repo: repo, scopes: scopes, auditor: auditor, tx: tx}
+func NewService(repo port.Repository, scopes authport.ScopeReader, auditor auditport.Writer, tx database.Transactor, requests *requestusecase.Service) *Service {
+	return &Service{repo: repo, scopes: scopes, auditor: auditor, tx: tx, requests: requests}
 }
 
 func (s *Service) Create(ctx context.Context, tenantID, actorID uuid.UUID, input CreateInput, requestID string, ip net.IP) (domain.Employee, error) {

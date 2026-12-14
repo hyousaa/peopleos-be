@@ -20,4 +20,9 @@ type Repository interface {
 	EmployeeExists(ctx context.Context, q database.Querier, tenantID, employeeID uuid.UUID) (bool, error)
 	DepartmentManagedBy(ctx context.Context, q database.Querier, tenantID, departmentID, managerID uuid.UUID) (bool, error)
 	History(ctx context.Context, q database.Querier, tenantID, employeeID uuid.UUID) ([]domain.HistoryEntry, error)
+
+	InstanceForChange(ctx context.Context, q database.Querier, tenantID, instanceID uuid.UUID) (uuid.UUID, []byte, error)
+	ApplyField(ctx context.Context, q database.Querier, tenantID, employeeID uuid.UUID, field, value string) error
+	CreateChange(ctx context.Context, q database.Querier, tenantID, employeeID, instanceID uuid.UUID, field string, before, after []byte) error
+	DefinitionIDByName(ctx context.Context, q database.Querier, tenantID uuid.UUID, name string) (uuid.UUID, error)
 }
