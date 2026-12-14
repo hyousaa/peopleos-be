@@ -39,6 +39,9 @@ var inventory = []RouteInfo{
 	{Method: "POST", Path: "/api/v1/employees", AuthRequired: true, Permission: "employee:create"},
 	{Method: "GET", Path: "/api/v1/employees/:id", AuthRequired: true, Permission: "employee:read"},
 	{Method: "GET", Path: "/api/v1/employees/:id/history", AuthRequired: true, Permission: "employee:read"},
+	{Method: "GET", Path: "/api/v1/workflow-definitions", AuthRequired: true, Permission: "workflow:read"},
+	{Method: "POST", Path: "/api/v1/workflow-definitions", AuthRequired: true, Permission: "workflow:configure"},
+	{Method: "POST", Path: "/api/v1/workflow-definitions/:id/versions/:version/activate", AuthRequired: true, Permission: "workflow:configure"},
 }
 
 func RegisteredRoutes() []RouteInfo {
@@ -118,6 +121,12 @@ func routeHandler(route RouteInfo, deps *Dependencies) gin.HandlerFunc {
 		return deps.EmpHandler.Get
 	case route.Path == "/api/v1/employees/:id/history":
 		return deps.EmpHandler.History
+	case route.Path == "/api/v1/workflow-definitions" && route.Method == "GET":
+		return deps.WfHandler.List
+	case route.Path == "/api/v1/workflow-definitions" && route.Method == "POST":
+		return deps.WfHandler.Configure
+	case route.Path == "/api/v1/workflow-definitions/:id/versions/:version/activate":
+		return deps.WfHandler.Activate
 	default:
 		panic("no handler registered for " + route.Method + " " + route.Path)
 	}

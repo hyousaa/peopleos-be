@@ -23,6 +23,9 @@ import (
 	orghttp "github.com/hyousaa/peopleos-be/internal/modules/organization/adapter/http"
 	orgpostgres "github.com/hyousaa/peopleos-be/internal/modules/organization/adapter/postgres"
 	orgusecase "github.com/hyousaa/peopleos-be/internal/modules/organization/usecase"
+	wfhttp "github.com/hyousaa/peopleos-be/internal/modules/workflow/adapter/http"
+	wfpostgres "github.com/hyousaa/peopleos-be/internal/modules/workflow/adapter/postgres"
+	wfusecase "github.com/hyousaa/peopleos-be/internal/modules/workflow/usecase"
 	"github.com/hyousaa/peopleos-be/internal/platform/clock"
 	"github.com/hyousaa/peopleos-be/internal/platform/config"
 	"github.com/hyousaa/peopleos-be/internal/platform/database"
@@ -49,6 +52,8 @@ type Dependencies struct {
 	OrgHandler    *orghttp.Handler
 	Employees     *empusecase.Service
 	EmpHandler    *emphttp.Handler
+	Workflows     *wfusecase.Service
+	WfHandler     *wfhttp.Handler
 	Authenticator SessionAuthenticator
 }
 
@@ -106,6 +111,8 @@ func NewDependencies(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool)
 	orgHandler := orghttp.NewHandler(organisation, pool)
 	employees := empusecase.NewService(emppostgres.NewRepository(), authpostgres.NewScopeReader(pool), auditpostgres.NewWriter(clk), tx)
 	empHandler := emphttp.NewHandler(employees, pool)
+	workflows := wfusecase.NewService(wfpostgres.NewRepository(), auditpostgres.NewWriter(clk), tx)
+	wfHandler := wfhttp.NewHandler(workflows, pool)
 	cookieName := cfg.SessionCookieName
 	if cookieName == "" {
 		cookieName = "peopleos_session"
@@ -130,6 +137,8 @@ func NewDependencies(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool)
 		OrgHandler:    orgHandler,
 		Employees:     employees,
 		EmpHandler:    empHandler,
+		Workflows:     workflows,
+		WfHandler:     wfHandler,
 		Authenticator: sessionAuthenticator{sessions: sessions, db: pool, cookieName: cookieName},
 	}
 }
