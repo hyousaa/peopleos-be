@@ -42,6 +42,12 @@ var inventory = []RouteInfo{
 	{Method: "GET", Path: "/api/v1/workflow-definitions", AuthRequired: true, Permission: "workflow:read"},
 	{Method: "POST", Path: "/api/v1/workflow-definitions", AuthRequired: true, Permission: "workflow:configure"},
 	{Method: "POST", Path: "/api/v1/workflow-definitions/:id/versions/:version/activate", AuthRequired: true, Permission: "workflow:configure"},
+	{Method: "POST", Path: "/api/v1/workflows/requests", AuthRequired: true, Permission: "request:create"},
+	{Method: "GET", Path: "/api/v1/workflows/requests", AuthRequired: true, Permission: "request:read"},
+	{Method: "GET", Path: "/api/v1/workflows/requests/:id", AuthRequired: true, Permission: "request:read"},
+	{Method: "GET", Path: "/api/v1/approvals/pending", AuthRequired: true, Permission: "approval:decide"},
+	{Method: "POST", Path: "/api/v1/approvals/:taskId/approve", AuthRequired: true, Permission: "approval:decide"},
+	{Method: "POST", Path: "/api/v1/approvals/:taskId/reject", AuthRequired: true, Permission: "approval:decide"},
 }
 
 func RegisteredRoutes() []RouteInfo {
@@ -127,6 +133,18 @@ func routeHandler(route RouteInfo, deps *Dependencies) gin.HandlerFunc {
 		return deps.WfHandler.Configure
 	case route.Path == "/api/v1/workflow-definitions/:id/versions/:version/activate":
 		return deps.WfHandler.Activate
+	case route.Path == "/api/v1/workflows/requests" && route.Method == "POST":
+		return deps.ReqHandler.Submit
+	case route.Path == "/api/v1/workflows/requests" && route.Method == "GET":
+		return deps.ReqHandler.List
+	case route.Path == "/api/v1/workflows/requests/:id":
+		return deps.ReqHandler.Detail
+	case route.Path == "/api/v1/approvals/pending":
+		return deps.ReqHandler.Pending
+	case route.Path == "/api/v1/approvals/:taskId/approve":
+		return deps.ReqHandler.Approve
+	case route.Path == "/api/v1/approvals/:taskId/reject":
+		return deps.ReqHandler.Reject
 	default:
 		panic("no handler registered for " + route.Method + " " + route.Path)
 	}
