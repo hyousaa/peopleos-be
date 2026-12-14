@@ -75,10 +75,13 @@ func TestSeededUsersCanLoginAndMeReturnsRole(t *testing.T) {
 	cfg := config.Config{DatabaseURL: h.DBURL, SessionCookieName: "peopleos_session"}
 	router := app.NewAPIRouter(app.NewDependencies(cfg, slog.New(slog.NewJSONHandler(io.Discard, nil)), pool))
 
-	for _, tc := range []struct{ local, role string }{
-		{"admin", "System Administrator"},
-		{"manager", "Department Manager"},
-		{"employee", "Employee"},
+	for _, tc := range []struct {
+		local string
+		roles []string
+	}{
+		{"admin", []string{"System Administrator", "HR Administrator"}},
+		{"manager", []string{"Department Manager"}},
+		{"employee", []string{"Employee"}},
 	} {
 		rec := httptest.NewRecorder()
 		body := fmt.Sprintf(`{"email":"%s@acme.test","password":"fixture-password-123"}`, tc.local)
@@ -96,8 +99,17 @@ func TestSeededUsersCanLoginAndMeReturnsRole(t *testing.T) {
 		meReq.AddCookie(cookies[0])
 		router.ServeHTTP(meRec, meReq)
 		me := decodeMe(t, meRec)
-		if len(me.Roles) != 1 || me.Roles[0].Name != tc.role {
-			t.Fatalf("%s roles = %+v, want %s", tc.local, me.Roles, tc.role)
+		if len(me.Roles) != len(tc.roles) {
+			t.Fatalf("%s roles = %+v, want %v", tc.local, me.Roles, tc.roles)
+		}
+		got := map[string]bool{}
+		for _, role := range me.Roles {
+			got[role.Name] = true
+		}
+		for _, want := range tc.roles {
+			if !got[want] {
+				t.Fatalf("%s roles = %+v, missing %s", tc.local, me.Roles, want)
+			}
 		}
 	}
 }
