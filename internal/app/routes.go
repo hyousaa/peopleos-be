@@ -53,6 +53,10 @@ var inventory = []RouteInfo{
 	{Method: "POST", Path: "/api/v1/leaves", AuthRequired: true, Permission: "leave:request"},
 	{Method: "GET", Path: "/api/v1/leaves", AuthRequired: true, Permission: "leave:read"},
 	{Method: "POST", Path: "/api/v1/leaves/:instanceId/cancel", AuthRequired: true, Permission: "leave:request"},
+	{Method: "GET", Path: "/api/v1/notifications", AuthRequired: true},
+	{Method: "PATCH", Path: "/api/v1/notifications/:id", AuthRequired: true},
+	{Method: "GET", Path: "/api/v1/audit-logs", AuthRequired: true, Permission: "audit:read"},
+	{Method: "GET", Path: "/api/v1/dashboard/summary", AuthRequired: true},
 }
 
 func RegisteredRoutes() []RouteInfo {
@@ -160,6 +164,14 @@ func routeHandler(route RouteInfo, deps *Dependencies) gin.HandlerFunc {
 		return deps.LeaveHandler.History
 	case route.Path == "/api/v1/leaves/:instanceId/cancel":
 		return deps.LeaveHandler.Cancel
+	case route.Path == "/api/v1/notifications" && route.Method == "GET":
+		return deps.NotifHandler.List
+	case route.Path == "/api/v1/notifications/:id":
+		return deps.NotifHandler.MarkRead
+	case route.Path == "/api/v1/audit-logs":
+		return deps.AuditHandler.List
+	case route.Path == "/api/v1/dashboard/summary":
+		return deps.DashHandler.Summary
 	default:
 		panic("no handler registered for " + route.Method + " " + route.Path)
 	}

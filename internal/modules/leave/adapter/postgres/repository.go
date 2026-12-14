@@ -185,6 +185,18 @@ func (r *Repository) EmployeeForUser(ctx context.Context, q database.Querier, te
 	return id, status, err
 }
 
+func (r *Repository) EmployeeUser(ctx context.Context, q database.Querier, tenantID, employeeID uuid.UUID) (uuid.UUID, bool, error) {
+	var userID *uuid.UUID
+	err := q.QueryRow(ctx, `SELECT user_id FROM employees WHERE tenant_id = $1 AND id = $2`, tenantID, employeeID).Scan(&userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, false, nil
+	}
+	if err != nil || userID == nil {
+		return uuid.Nil, false, err
+	}
+	return *userID, true, nil
+}
+
 func (r *Repository) DefinitionIDByName(ctx context.Context, q database.Querier, tenantID uuid.UUID, name string) (uuid.UUID, error) {
 	var id uuid.UUID
 	err := q.QueryRow(ctx, `

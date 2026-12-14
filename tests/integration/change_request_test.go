@@ -58,7 +58,7 @@ func newChangeFixture(t *testing.T) *changeFixture {
 	requests := requsecase.NewService(reqpostgres.NewRepository(), authpostgres.NewScopeReader(h.Pool), auditor, database.NewTransactor(h.Pool))
 	employeeRepo := emppostgres.NewRepository()
 	employees := empusecase.NewService(employeeRepo, authpostgres.NewScopeReader(h.Pool), auditor, database.NewTransactor(h.Pool), requests)
-	requests.SetEffect(reqport.Effects{empusecase.NewChangeEffect(employeeRepo, auditor)})
+	requests.SetEffect(reqport.Effects{empusecase.NewChangeEffect(employeeRepo, auditor, nil)})
 
 	return &changeFixture{h: h, employees: employees, requests: requests, tenant: tenant, requester: requester, requesterE: requesterE, manager: manager}
 }

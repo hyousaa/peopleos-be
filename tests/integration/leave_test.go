@@ -76,7 +76,7 @@ func newLeaveFixture(t *testing.T) *leaveFixture {
 	requests := requsecase.NewService(reqpostgres.NewRepository(), authpostgres.NewScopeReader(h.Pool), auditor, database.NewTransactor(h.Pool))
 	leaveRepo := leavepostgres.NewRepository()
 	leaves := leaveusecase.NewService(leaveRepo, requests, auditor)
-	requests.SetEffect(leaveusecase.NewEffect(leaveRepo))
+	requests.SetEffect(leaveusecase.NewEffect(leaveRepo, nil))
 
 	return &leaveFixture{
 		h: h, leaves: leaves, requests: requests, tenant: tenant,

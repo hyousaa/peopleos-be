@@ -13,6 +13,7 @@ import (
 	auditdomain "github.com/hyousaa/peopleos-be/internal/modules/audit/domain"
 	auditport "github.com/hyousaa/peopleos-be/internal/modules/audit/port"
 	authport "github.com/hyousaa/peopleos-be/internal/modules/authorization/port"
+	notificationport "github.com/hyousaa/peopleos-be/internal/modules/notification/port"
 	"github.com/hyousaa/peopleos-be/internal/modules/request/domain"
 	"github.com/hyousaa/peopleos-be/internal/modules/request/port"
 	wfusecase "github.com/hyousaa/peopleos-be/internal/modules/workflow/usecase"
@@ -23,15 +24,31 @@ import (
 const readPermission = "request:read"
 
 type Service struct {
-	repo    port.Repository
-	scopes  authport.ScopeReader
-	auditor auditport.Writer
-	tx      database.Transactor
-	effect  port.ApprovalEffect
+	repo     port.Repository
+	scopes   authport.ScopeReader
+	auditor  auditport.Writer
+	tx       database.Transactor
+	effect   port.ApprovalEffect
+	notifier notificationport.Notifier
 }
 
 func (s *Service) SetEffect(effect port.ApprovalEffect) {
 	s.effect = effect
+}
+
+func (s *Service) SetNotifier(notifier notificationport.Notifier) {
+	s.notifier = notifier
+}
+
+func (s *Service) notifyEmployee(ctx context.Context, q database.Querier, tenantID, employeeID uuid.UUID, kind string, payload map[string]any) error {
+	if s.notifier == nil {
+		return nil
+	}
+	userID, ok, err := s.repo.EmployeeUser(ctx, q, tenantID, employeeID)
+	if err != nil || !ok {
+		return err
+	}
+	return s.notifier.Notify(ctx, q, tenantID, userID, kind, payload)
 }
 
 func NewService(repo port.Repository, scopes authport.ScopeReader, auditor auditport.Writer, tx database.Transactor) *Service {
@@ -101,6 +118,11 @@ func (s *Service) Submit(ctx context.Context, tenantID, actorID uuid.UUID, input
 		if err := s.repo.CreateTask(ctx, q, domain.Task{
 			ID: ids.New(), TenantID: tenantID, InstanceID: instance.ID, StepOrder: firstStepOrder(version.Steps),
 			ApproverEmployeeID: first, Status: domain.TaskPending,
+		}); err != nil {
+			return err
+		}
+		if err := s.notifyEmployee(ctx, q, tenantID, first, "approval_task", map[string]any{
+			"instance_id": instance.ID, "request_type": instance.RequestType, "step_order": firstStepOrder(version.Steps),
 		}); err != nil {
 			return err
 		}
@@ -201,6 +223,11 @@ func (s *Service) Decide(ctx context.Context, tenantID, actorID, taskID uuid.UUI
 				return err
 			}
 			instance.Status = domain.StatusRejected
+			if err := s.notifyEmployee(ctx, q, tenantID, instance.RequesterEmployeeID, "request_rejected", map[string]any{
+				"instance_id": instance.ID, "request_type": instance.RequestType, "status": domain.StatusRejected,
+			}); err != nil {
+				return err
+			}
 			return s.audit(ctx, q, tenantID, actorID, "request.rejected", instance.ID, map[string]any{
 				"status": domain.StatusRejected, "reason": strings.TrimSpace(comment),
 			}, requestID, ip)
@@ -225,6 +252,11 @@ func (s *Service) Decide(ctx context.Context, tenantID, actorID, taskID uuid.UUI
 					return err
 				}
 			}
+			if err := s.notifyEmployee(ctx, q, tenantID, instance.RequesterEmployeeID, "request_approved", map[string]any{
+				"instance_id": instance.ID, "request_type": instance.RequestType, "status": domain.StatusApproved,
+			}); err != nil {
+				return err
+			}
 			return s.audit(ctx, q, tenantID, actorID, "request.approved", instance.ID, map[string]any{
 				"status": domain.StatusApproved,
 			}, requestID, ip)
@@ -239,6 +271,11 @@ func (s *Service) Decide(ctx context.Context, tenantID, actorID, taskID uuid.UUI
 		if err := s.repo.CreateTask(ctx, q, domain.Task{
 			ID: ids.New(), TenantID: tenantID, InstanceID: instance.ID, StepOrder: next.Order,
 			ApproverEmployeeID: approver, Status: domain.TaskPending,
+		}); err != nil {
+			return err
+		}
+		if err := s.notifyEmployee(ctx, q, tenantID, approver, "approval_task", map[string]any{
+			"instance_id": instance.ID, "request_type": instance.RequestType, "step_order": next.Order,
 		}); err != nil {
 			return err
 		}

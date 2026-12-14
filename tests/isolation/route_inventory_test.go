@@ -40,7 +40,10 @@ func TestPublicAllowListIsExact(t *testing.T) {
 
 func TestBusinessRoutesNameAPermission(t *testing.T) {
 	for _, route := range app.RegisteredRoutes() {
-		if strings.HasPrefix(route.Path, "/api/v1/auth") || route.Path == "/api/v1/me" || route.Path == "/healthz" || route.Path == "/readyz" {
+		if strings.HasPrefix(route.Path, "/api/v1/auth") || route.Path == "/api/v1/me" ||
+			route.Path == "/healthz" || route.Path == "/readyz" ||
+			route.Path == "/api/v1/notifications" || strings.HasPrefix(route.Path, "/api/v1/notifications/") ||
+			route.Path == "/api/v1/dashboard/summary" {
 			continue
 		}
 		if route.Permission == "" {

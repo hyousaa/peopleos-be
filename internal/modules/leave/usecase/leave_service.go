@@ -12,6 +12,7 @@ import (
 	auditport "github.com/hyousaa/peopleos-be/internal/modules/audit/port"
 	"github.com/hyousaa/peopleos-be/internal/modules/leave/domain"
 	"github.com/hyousaa/peopleos-be/internal/modules/leave/port"
+	notificationport "github.com/hyousaa/peopleos-be/internal/modules/notification/port"
 	requestdomain "github.com/hyousaa/peopleos-be/internal/modules/request/domain"
 	requestusecase "github.com/hyousaa/peopleos-be/internal/modules/request/usecase"
 	"github.com/hyousaa/peopleos-be/internal/platform/database"
@@ -23,10 +24,28 @@ type Service struct {
 	repo     port.Repository
 	requests *requestusecase.Service
 	auditor  auditport.Writer
+	notifier notificationport.Notifier
 }
 
 func NewService(repo port.Repository, requests *requestusecase.Service, auditor auditport.Writer) *Service {
 	return &Service{repo: repo, requests: requests, auditor: auditor}
+}
+
+func (s *Service) SetNotifier(notifier notificationport.Notifier) {
+	s.notifier = notifier
+}
+
+func (s *Service) notifyCancel(ctx context.Context, q database.Querier, tenantID, employeeID, instanceID uuid.UUID) error {
+	if s.notifier == nil {
+		return nil
+	}
+	userID, ok, err := s.repo.EmployeeUser(ctx, q, tenantID, employeeID)
+	if err != nil || !ok {
+		return err
+	}
+	return s.notifier.Notify(ctx, q, tenantID, userID, "request_cancelled", map[string]any{
+		"instance_id": instanceID, "request_type": "leave", "status": "cancelled",
+	})
 }
 
 func (s *Service) Balances(ctx context.Context, q database.Querier, tenantID, userID uuid.UUID) ([]domain.Balance, error) {
@@ -142,6 +161,9 @@ func (s *Service) Cancel(ctx context.Context, q database.Querier, tenantID, user
 		return domain.HistoryItem{}, domain.ErrTerminal
 	}
 	item.Status = "cancelled"
+	if err := s.notifyCancel(ctx, q, tenantID, employeeID, instanceID); err != nil {
+		return domain.HistoryItem{}, err
+	}
 	actor, entity := userID, instanceID
 	if err := s.auditor.Write(ctx, q, auditdomain.Event{
 		TenantID: tenantID, ActorUserID: &actor, Action: "request.cancelled",

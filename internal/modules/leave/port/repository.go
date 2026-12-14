@@ -27,6 +27,7 @@ type Repository interface {
 
 	History(ctx context.Context, q database.Querier, tenantID, employeeID uuid.UUID) ([]domain.HistoryItem, error)
 	EmployeeForUser(ctx context.Context, q database.Querier, tenantID, userID uuid.UUID) (uuid.UUID, string, error)
+	EmployeeUser(ctx context.Context, q database.Querier, tenantID, employeeID uuid.UUID) (uuid.UUID, bool, error)
 	DefinitionIDByName(ctx context.Context, q database.Querier, tenantID uuid.UUID, name string) (uuid.UUID, error)
 	InstanceForEffect(ctx context.Context, q database.Querier, tenantID, instanceID uuid.UUID) (uuid.UUID, []byte, error)
 	InstanceForCancel(ctx context.Context, q database.Querier, tenantID, instanceID uuid.UUID) (domain.HistoryItem, uuid.UUID, error)

@@ -8,11 +8,16 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	audithttp "github.com/hyousaa/peopleos-be/internal/modules/audit/adapter/http"
 	auditpostgres "github.com/hyousaa/peopleos-be/internal/modules/audit/adapter/postgres"
+	auditusecase "github.com/hyousaa/peopleos-be/internal/modules/audit/usecase"
 	rolehttp "github.com/hyousaa/peopleos-be/internal/modules/authorization/adapter/http"
 	authpostgres "github.com/hyousaa/peopleos-be/internal/modules/authorization/adapter/postgres"
 	authport "github.com/hyousaa/peopleos-be/internal/modules/authorization/port"
 	authusecase "github.com/hyousaa/peopleos-be/internal/modules/authorization/usecase"
+	dashhttp "github.com/hyousaa/peopleos-be/internal/modules/dashboard/adapter/http"
+	dashpostgres "github.com/hyousaa/peopleos-be/internal/modules/dashboard/adapter/postgres"
+	dashusecase "github.com/hyousaa/peopleos-be/internal/modules/dashboard/usecase"
 	emphttp "github.com/hyousaa/peopleos-be/internal/modules/employee/adapter/http"
 	emppostgres "github.com/hyousaa/peopleos-be/internal/modules/employee/adapter/postgres"
 	empusecase "github.com/hyousaa/peopleos-be/internal/modules/employee/usecase"
@@ -23,6 +28,9 @@ import (
 	leavehttp "github.com/hyousaa/peopleos-be/internal/modules/leave/adapter/http"
 	leavepostgres "github.com/hyousaa/peopleos-be/internal/modules/leave/adapter/postgres"
 	leaveusecase "github.com/hyousaa/peopleos-be/internal/modules/leave/usecase"
+	notifhttp "github.com/hyousaa/peopleos-be/internal/modules/notification/adapter/http"
+	notifpostgres "github.com/hyousaa/peopleos-be/internal/modules/notification/adapter/postgres"
+	notifusecase "github.com/hyousaa/peopleos-be/internal/modules/notification/usecase"
 	orghttp "github.com/hyousaa/peopleos-be/internal/modules/organization/adapter/http"
 	orgpostgres "github.com/hyousaa/peopleos-be/internal/modules/organization/adapter/postgres"
 	orgusecase "github.com/hyousaa/peopleos-be/internal/modules/organization/usecase"
@@ -65,6 +73,10 @@ type Dependencies struct {
 	ReqHandler    *reqhttp.Handler
 	Leaves        *leaveusecase.Service
 	LeaveHandler  *leavehttp.Handler
+	Notifications *notifusecase.Service
+	NotifHandler  *notifhttp.Handler
+	AuditHandler  *audithttp.Handler
+	DashHandler   *dashhttp.Handler
 	Authenticator SessionAuthenticator
 }
 
@@ -122,18 +134,26 @@ func NewDependencies(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool)
 	orgHandler := orghttp.NewHandler(organisation, pool)
 	workflows := wfusecase.NewService(wfpostgres.NewRepository(), auditpostgres.NewWriter(clk), tx)
 	wfHandler := wfhttp.NewHandler(workflows, pool)
+	notifications := notifusecase.NewService(notifpostgres.NewRepository())
+	notificationHandler := notifhttp.NewHandler(notifications, pool)
 	requests := requsecase.NewService(reqpostgres.NewRepository(), authpostgres.NewScopeReader(pool), auditpostgres.NewWriter(clk), tx)
+	requests.SetNotifier(notifications)
 	reqHandler := reqhttp.NewHandler(requests, pool)
 	employeeRepo := emppostgres.NewRepository()
 	employees := empusecase.NewService(employeeRepo, authpostgres.NewScopeReader(pool), auditpostgres.NewWriter(clk), tx, requests)
 	empHandler := emphttp.NewHandler(employees, pool)
 	leaveRepo := leavepostgres.NewRepository()
 	leaves := leaveusecase.NewService(leaveRepo, requests, auditpostgres.NewWriter(clk))
+	leaves.SetNotifier(notifications)
 	requests.SetEffect(reqport.Effects{
-		leaveusecase.NewEffect(leaveRepo),
-		empusecase.NewChangeEffect(employeeRepo, auditpostgres.NewWriter(clk)),
+		leaveusecase.NewEffect(leaveRepo, notifications),
+		empusecase.NewChangeEffect(employeeRepo, auditpostgres.NewWriter(clk), notifications),
 	})
 	leaveHandler := leavehttp.NewHandler(leaves, pool)
+	auditReader := auditusecase.NewReader(auditpostgres.NewReader(), authpostgres.NewScopeReader(pool))
+	auditHandler := audithttp.NewHandler(auditReader, pool)
+	dashboard := dashusecase.NewService(dashpostgres.NewRepository(), checker, authpostgres.NewScopeReader(pool))
+	dashboardHandler := dashhttp.NewHandler(dashboard, pool)
 	cookieName := cfg.SessionCookieName
 	if cookieName == "" {
 		cookieName = "peopleos_session"
@@ -164,6 +184,10 @@ func NewDependencies(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool)
 		ReqHandler:    reqHandler,
 		Leaves:        leaves,
 		LeaveHandler:  leaveHandler,
+		Notifications: notifications,
+		NotifHandler:  notificationHandler,
+		AuditHandler:  auditHandler,
+		DashHandler:   dashboardHandler,
 		Authenticator: sessionAuthenticator{sessions: sessions, db: pool, cookieName: cookieName},
 	}
 }

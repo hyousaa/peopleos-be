@@ -12,6 +12,7 @@ import (
 	auditport "github.com/hyousaa/peopleos-be/internal/modules/audit/port"
 	"github.com/hyousaa/peopleos-be/internal/modules/employee/domain"
 	"github.com/hyousaa/peopleos-be/internal/modules/employee/port"
+	notificationport "github.com/hyousaa/peopleos-be/internal/modules/notification/port"
 	requestusecase "github.com/hyousaa/peopleos-be/internal/modules/request/usecase"
 	"github.com/hyousaa/peopleos-be/internal/platform/database"
 )
@@ -46,10 +47,11 @@ func (s *Service) SubmitChange(ctx context.Context, q database.Querier, tenantID
 		return uuid.Nil, err
 	}
 	payload, err := json.Marshal(map[string]any{
-		"employee_id": employeeID,
-		"field":       field,
-		"old_value":   oldJSON,
-		"new_value":   newJSON,
+		"employee_id":   employeeID,
+		"field":         field,
+		"old_value":     oldJSON,
+		"new_value":     newJSON,
+		"actor_user_id": actorID,
 	})
 	if err != nil {
 		return uuid.Nil, err
@@ -161,12 +163,13 @@ func jsonString(raw json.RawMessage) string {
 }
 
 type ChangeEffect struct {
-	repo    port.Repository
-	auditor auditport.Writer
+	repo     port.Repository
+	auditor  auditport.Writer
+	notifier notificationport.Notifier
 }
 
-func NewChangeEffect(repo port.Repository, auditor auditport.Writer) *ChangeEffect {
-	return &ChangeEffect{repo: repo, auditor: auditor}
+func NewChangeEffect(repo port.Repository, auditor auditport.Writer, notifier notificationport.Notifier) *ChangeEffect {
+	return &ChangeEffect{repo: repo, auditor: auditor, notifier: notifier}
 }
 
 func (e *ChangeEffect) Apply(ctx context.Context, q database.Querier, tenantID, instanceID uuid.UUID) error {
@@ -178,8 +181,9 @@ func (e *ChangeEffect) Apply(ctx context.Context, q database.Querier, tenantID, 
 		return err
 	}
 	var body struct {
-		Field    string          `json:"field"`
-		NewValue json.RawMessage `json:"new_value"`
+		Field       string          `json:"field"`
+		NewValue    json.RawMessage `json:"new_value"`
+		ActorUserID string          `json:"actor_user_id"`
 	}
 	if err := json.Unmarshal(payload, &body); err != nil {
 		return domain.ErrInvalidFieldValue
@@ -199,9 +203,23 @@ func (e *ChangeEffect) Apply(ctx context.Context, q database.Querier, tenantID, 
 		return err
 	}
 	entity := employeeID
-	return e.auditor.Write(ctx, q, auditdomain.Event{
+	if err := e.auditor.Write(ctx, q, auditdomain.Event{
 		TenantID: tenantID, Action: "employee.updated", EntityType: "employee", EntityID: &entity,
 		Before: map[string]any{body.Field: json.RawMessage(oldJSON)},
 		After:  map[string]any{body.Field: json.RawMessage(newJSON), "instance_id": instanceID.String()},
-	})
+	}); err != nil {
+		return err
+	}
+	if e.notifier != nil {
+		var exclude *uuid.UUID
+		if actorID, err := uuid.Parse(body.ActorUserID); err == nil {
+			exclude = &actorID
+		}
+		if err := e.notifier.NotifyPermission(ctx, q, tenantID, "employee:read", "employee_change_applied", map[string]any{
+			"employee_id": employeeID, "field": body.Field, "instance_id": instanceID,
+		}, exclude); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -95,6 +95,21 @@ func (r *Repository) EmployeeForUserID(ctx context.Context, q database.Querier, 
 	return id, err
 }
 
+func (r *Repository) EmployeeUser(ctx context.Context, q database.Querier, tenantID, employeeID uuid.UUID) (uuid.UUID, bool, error) {
+	var userID *uuid.UUID
+	err := q.QueryRow(ctx, `SELECT user_id FROM employees WHERE tenant_id = $1 AND id = $2`, tenantID, employeeID).Scan(&userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, false, nil
+	}
+	if err != nil {
+		return uuid.Nil, false, err
+	}
+	if userID == nil {
+		return uuid.Nil, false, nil
+	}
+	return *userID, true, nil
+}
+
 func (r *Repository) RequesterInManagedDepartment(ctx context.Context, q database.Querier, tenantID, requesterID, managerID uuid.UUID) (bool, error) {
 	var managed bool
 	err := q.QueryRow(ctx, `

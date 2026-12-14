@@ -9,15 +9,17 @@ import (
 
 	"github.com/hyousaa/peopleos-be/internal/modules/leave/domain"
 	"github.com/hyousaa/peopleos-be/internal/modules/leave/port"
+	notificationport "github.com/hyousaa/peopleos-be/internal/modules/notification/port"
 	"github.com/hyousaa/peopleos-be/internal/platform/database"
 )
 
 type Effect struct {
-	repo port.Repository
+	repo     port.Repository
+	notifier notificationport.Notifier
 }
 
-func NewEffect(repo port.Repository) *Effect {
-	return &Effect{repo: repo}
+func NewEffect(repo port.Repository, notifier notificationport.Notifier) *Effect {
+	return &Effect{repo: repo, notifier: notifier}
 }
 
 func (e *Effect) Apply(ctx context.Context, q database.Querier, tenantID, instanceID uuid.UUID) error {
@@ -47,5 +49,21 @@ func (e *Effect) Apply(ctx context.Context, q database.Querier, tenantID, instan
 	if !balance.Found {
 		return domain.ErrBalanceMissing
 	}
-	return e.repo.Debit(ctx, q, tenantID, balance.ID, balance.Version, body.Days, instanceID, "leave:"+instanceID.String())
+	if err := e.repo.Debit(ctx, q, tenantID, balance.ID, balance.Version, body.Days, instanceID, "leave:"+instanceID.String()); err != nil {
+		return err
+	}
+	if e.notifier != nil {
+		userID, ok, err := e.repo.EmployeeUser(ctx, q, tenantID, employeeID)
+		if err != nil {
+			return err
+		}
+		if ok {
+			if err := e.notifier.Notify(ctx, q, tenantID, userID, "leave_approved", map[string]any{
+				"instance_id": instanceID, "leave_type_id": leaveType.ID, "days": body.Days,
+			}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

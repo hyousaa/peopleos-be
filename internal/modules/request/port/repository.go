@@ -17,6 +17,7 @@ type Repository interface {
 	EmployeeByID(ctx context.Context, q database.Querier, tenantID, employeeID uuid.UUID) (domain.EmployeeRef, error)
 	EmployeeForRole(ctx context.Context, q database.Querier, tenantID uuid.UUID, roleName string) (uuid.UUID, error)
 	EmployeeForUserID(ctx context.Context, q database.Querier, tenantID, userID uuid.UUID) (uuid.UUID, error)
+	EmployeeUser(ctx context.Context, q database.Querier, tenantID, employeeID uuid.UUID) (uuid.UUID, bool, error)
 	RequesterInManagedDepartment(ctx context.Context, q database.Querier, tenantID, requesterID, managerID uuid.UUID) (bool, error)
 
 	CreateInstance(ctx context.Context, q database.Querier, instance domain.Instance) error
