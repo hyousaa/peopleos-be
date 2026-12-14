@@ -19,6 +19,10 @@ type Config struct {
 	LoginMaxFailures       int
 	LoginLockout           time.Duration
 	ResetTokenTTL          time.Duration
+	AuthRatePerMin         int
+	WriteRatePerMin        int
+	RateBurst              int
+	MaxBodyBytes           int64
 }
 
 func Load() (Config, error) {
@@ -33,6 +37,10 @@ func Load() (Config, error) {
 		LoginLockout:           15 * time.Minute,
 		ResetTokenTTL:          30 * time.Minute,
 		ExposeResetToken:       false,
+		AuthRatePerMin:         10,
+		WriteRatePerMin:        60,
+		RateBurst:              20,
+		MaxBodyBytes:           1 << 20,
 	}
 	if cfg.DatabaseURL == "" {
 		return Config{}, errors.New("DATABASE_URL is required")
@@ -50,6 +58,34 @@ func Load() (Config, error) {
 			return Config{}, errors.New("RESET_TOKEN_TTL must be a positive duration")
 		}
 		cfg.ResetTokenTTL = ttl
+	}
+	if v := os.Getenv("AUTH_RATE_PER_MIN"); v != "" {
+		parsed, err := strconv.Atoi(v)
+		if err != nil || parsed < 1 {
+			return Config{}, errors.New("AUTH_RATE_PER_MIN must be a positive integer")
+		}
+		cfg.AuthRatePerMin = parsed
+	}
+	if v := os.Getenv("WRITE_RATE_PER_MIN"); v != "" {
+		parsed, err := strconv.Atoi(v)
+		if err != nil || parsed < 1 {
+			return Config{}, errors.New("WRITE_RATE_PER_MIN must be a positive integer")
+		}
+		cfg.WriteRatePerMin = parsed
+	}
+	if v := os.Getenv("RATE_BURST"); v != "" {
+		parsed, err := strconv.Atoi(v)
+		if err != nil || parsed < 1 {
+			return Config{}, errors.New("RATE_BURST must be a positive integer")
+		}
+		cfg.RateBurst = parsed
+	}
+	if v := os.Getenv("MAX_BODY_BYTES"); v != "" {
+		parsed, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || parsed < 1 {
+			return Config{}, errors.New("MAX_BODY_BYTES must be a positive integer")
+		}
+		cfg.MaxBodyBytes = parsed
 	}
 	if v := os.Getenv("EXPOSE_RESET_TOKEN"); v != "" {
 		expose, err := strconv.ParseBool(v)

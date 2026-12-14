@@ -19,6 +19,7 @@ func TestPublicAllowListIsExact(t *testing.T) {
 	want := map[string]bool{
 		"GET /healthz":                             true,
 		"GET /readyz":                              true,
+		"GET /metrics":                             true,
 		"POST /api/v1/auth/login":                  true,
 		"POST /api/v1/auth/password-reset":         true,
 		"POST /api/v1/auth/password-reset/confirm": true,
@@ -41,7 +42,7 @@ func TestPublicAllowListIsExact(t *testing.T) {
 func TestBusinessRoutesNameAPermission(t *testing.T) {
 	for _, route := range app.RegisteredRoutes() {
 		if strings.HasPrefix(route.Path, "/api/v1/auth") || route.Path == "/api/v1/me" ||
-			route.Path == "/healthz" || route.Path == "/readyz" ||
+			route.Path == "/healthz" || route.Path == "/readyz" || route.Path == "/metrics" ||
 			route.Path == "/api/v1/notifications" || strings.HasPrefix(route.Path, "/api/v1/notifications/") ||
 			route.Path == "/api/v1/dashboard/summary" {
 			continue

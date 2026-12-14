@@ -15,4 +15,7 @@ var (
 	ErrTerminal              = errors.New("leave request is already terminal")
 	ErrBalanceMissing        = errors.New("leave balance is missing")
 	ErrInstanceNotFound      = errors.New("leave request not found")
+	ErrTypeExists            = errors.New("leave type exists")
+	ErrTypeInUse             = errors.New("leave type is referenced by a balance")
+	ErrInvalidType           = errors.New("leave type fields are invalid")
 )

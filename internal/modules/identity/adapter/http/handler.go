@@ -17,18 +17,24 @@ import (
 	"github.com/hyousaa/peopleos-be/internal/platform/database"
 	"github.com/hyousaa/peopleos-be/internal/platform/httpx"
 	"github.com/hyousaa/peopleos-be/internal/platform/requestctx"
+	"github.com/hyousaa/peopleos-be/internal/platform/telemetry"
 )
 
 type Handler struct {
-	login    *usecase.LoginService
-	sessions *usecase.SessionService
-	me       *usecase.MeService
-	resets   *usecase.ResetService
-	users    *usecase.UserService
-	checker  authport.PermissionChecker
-	tx       database.Transactor
-	db       database.Querier
-	cfg      config.Config
+	telemetry telemetry.Emitter
+	login     *usecase.LoginService
+	sessions  *usecase.SessionService
+	me        *usecase.MeService
+	resets    *usecase.ResetService
+	users     *usecase.UserService
+	checker   authport.PermissionChecker
+	tx        database.Transactor
+	db        database.Querier
+	cfg       config.Config
+}
+
+func (h *Handler) SetTelemetry(emitter telemetry.Emitter) {
+	h.telemetry = emitter
 }
 
 func NewHandler(login *usecase.LoginService, sessions *usecase.SessionService, me *usecase.MeService, resets *usecase.ResetService, users *usecase.UserService, checker authport.PermissionChecker, tx database.Transactor, db database.Querier, cfg config.Config) *Handler {
@@ -60,8 +66,14 @@ func (h *Handler) Login(c *gin.Context) {
 		return
 	}
 	if loginErr != nil {
+		if h.telemetry != nil {
+			h.telemetry.Emit(c.Request.Context(), "user_login_failed", map[string]any{"reason_code": "invalid_credentials"})
+		}
 		httpx.WriteError(c, http.StatusUnauthorized, "INVALID_CREDENTIALS", "invalid credentials")
 		return
+	}
+	if h.telemetry != nil {
+		h.telemetry.Emit(c.Request.Context(), "user_login_succeeded", map[string]any{"user_id": user.ID})
 	}
 	maxAge := h.cfg.SessionAbsoluteTimeout
 	if maxAge <= 0 {

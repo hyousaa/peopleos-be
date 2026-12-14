@@ -8,14 +8,20 @@ import (
 	"github.com/hyousaa/peopleos-be/internal/platform/clock"
 	"github.com/hyousaa/peopleos-be/internal/platform/database"
 	"github.com/hyousaa/peopleos-be/internal/platform/ids"
+	"github.com/hyousaa/peopleos-be/internal/platform/telemetry"
 )
 
 type Writer struct {
-	clock clock.Clock
+	clock   clock.Clock
+	emitter telemetry.Emitter
 }
 
-func NewWriter(clk clock.Clock) *Writer {
-	return &Writer{clock: clk}
+func NewWriter(clk clock.Clock, emitters ...telemetry.Emitter) *Writer {
+	w := &Writer{clock: clk}
+	if len(emitters) > 0 {
+		w.emitter = emitters[0]
+	}
+	return w
 }
 
 func (w *Writer) Write(ctx context.Context, q database.Querier, event domain.Event) error {
@@ -30,6 +36,11 @@ func (w *Writer) Write(ctx context.Context, q database.Querier, event domain.Eve
 	after, err := marshal(event.After)
 	if err != nil {
 		return err
+	}
+	if w.emitter != nil {
+		w.emitter.Emit(ctx, "audit_event_written", map[string]any{
+			"action": event.Action, "entity_type": event.EntityType,
+		})
 	}
 	_, err = q.Exec(ctx, `
 		INSERT INTO audit_logs (id, tenant_id, occurred_at, actor_user_id, action, entity_type, entity_id, before_value, after_value, request_id, ip)

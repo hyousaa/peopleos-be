@@ -11,15 +11,21 @@ import (
 	"github.com/hyousaa/peopleos-be/internal/modules/leave/port"
 	notificationport "github.com/hyousaa/peopleos-be/internal/modules/notification/port"
 	"github.com/hyousaa/peopleos-be/internal/platform/database"
+	"github.com/hyousaa/peopleos-be/internal/platform/telemetry"
 )
 
 type Effect struct {
-	repo     port.Repository
-	notifier notificationport.Notifier
+	repo      port.Repository
+	notifier  notificationport.Notifier
+	telemetry telemetry.Emitter
 }
 
-func NewEffect(repo port.Repository, notifier notificationport.Notifier) *Effect {
-	return &Effect{repo: repo, notifier: notifier}
+func NewEffect(repo port.Repository, notifier notificationport.Notifier, emitters ...telemetry.Emitter) *Effect {
+	effect := &Effect{repo: repo, notifier: notifier}
+	if len(emitters) > 0 {
+		effect.telemetry = emitters[0]
+	}
+	return effect
 }
 
 func (e *Effect) Apply(ctx context.Context, q database.Querier, tenantID, instanceID uuid.UUID) error {
@@ -51,6 +57,9 @@ func (e *Effect) Apply(ctx context.Context, q database.Querier, tenantID, instan
 	}
 	if err := e.repo.Debit(ctx, q, tenantID, balance.ID, balance.Version, body.Days, instanceID, "leave:"+instanceID.String()); err != nil {
 		return err
+	}
+	if e.telemetry != nil {
+		e.telemetry.Emit(ctx, "leave_approved", map[string]any{"leave_type": leaveType.Name, "duration_days": body.Days})
 	}
 	if e.notifier != nil {
 		userID, ok, err := e.repo.EmployeeUser(ctx, q, tenantID, employeeID)

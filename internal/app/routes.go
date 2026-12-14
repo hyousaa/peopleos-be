@@ -1,6 +1,12 @@
 package app
 
-import "github.com/gin-gonic/gin"
+import (
+	"strings"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/hyousaa/peopleos-be/internal/platform/ratelimit"
+)
 
 type RouteInfo struct {
 	Method       string
@@ -13,6 +19,7 @@ type RouteInfo struct {
 var inventory = []RouteInfo{
 	{Method: "GET", Path: "/healthz", Public: true},
 	{Method: "GET", Path: "/readyz", Public: true},
+	{Method: "GET", Path: "/metrics", Public: true},
 	{Method: "POST", Path: "/api/v1/auth/login", Public: true},
 	{Method: "POST", Path: "/api/v1/auth/logout", AuthRequired: true},
 	{Method: "POST", Path: "/api/v1/auth/password-reset", Public: true},
@@ -57,6 +64,10 @@ var inventory = []RouteInfo{
 	{Method: "PATCH", Path: "/api/v1/notifications/:id", AuthRequired: true},
 	{Method: "GET", Path: "/api/v1/audit-logs", AuthRequired: true, Permission: "audit:read"},
 	{Method: "GET", Path: "/api/v1/dashboard/summary", AuthRequired: true},
+	{Method: "GET", Path: "/api/v1/leave-types", AuthRequired: true, Permission: "leave-policy:read"},
+	{Method: "POST", Path: "/api/v1/leave-types", AuthRequired: true, Permission: "leave-policy:manage"},
+	{Method: "PATCH", Path: "/api/v1/leave-types/:id", AuthRequired: true, Permission: "leave-policy:manage"},
+	{Method: "DELETE", Path: "/api/v1/leave-types/:id", AuthRequired: true, Permission: "leave-policy:manage"},
 }
 
 func RegisteredRoutes() []RouteInfo {
@@ -65,14 +76,20 @@ func RegisteredRoutes() []RouteInfo {
 	return result
 }
 
-func registerRoutes(r *gin.Engine, deps *Dependencies) {
+func registerRoutes(r *gin.Engine, deps *Dependencies, authLimiter, writeLimiter *ratelimit.Limiter) {
 	for _, route := range inventory {
-		if route.Path == "/healthz" || route.Path == "/readyz" {
+		if route.Path == "/healthz" || route.Path == "/readyz" || route.Path == "/metrics" {
 			continue
 		}
-		handlers := make([]gin.HandlerFunc, 0, 3)
+		handlers := make([]gin.HandlerFunc, 0, 4)
+		if route.Public && strings.HasPrefix(route.Path, "/api/v1/auth/") {
+			handlers = append(handlers, LimitAuth(authLimiter))
+		}
 		if route.AuthRequired {
 			handlers = append(handlers, RequireSession(deps.Authenticator))
+			if route.Method != "GET" {
+				handlers = append(handlers, LimitUser(writeLimiter))
+			}
 		}
 		if route.Permission != "" {
 			handlers = append(handlers, RequirePermission(deps.Checker, route.Permission))
@@ -172,6 +189,14 @@ func routeHandler(route RouteInfo, deps *Dependencies) gin.HandlerFunc {
 		return deps.AuditHandler.List
 	case route.Path == "/api/v1/dashboard/summary":
 		return deps.DashHandler.Summary
+	case route.Path == "/api/v1/leave-types" && route.Method == "GET":
+		return deps.LeaveHandler.ListTypes
+	case route.Path == "/api/v1/leave-types" && route.Method == "POST":
+		return deps.LeaveHandler.CreateType
+	case route.Path == "/api/v1/leave-types/:id" && route.Method == "PATCH":
+		return deps.LeaveHandler.UpdateType
+	case route.Path == "/api/v1/leave-types/:id":
+		return deps.LeaveHandler.DeleteType
 	default:
 		panic("no handler registered for " + route.Method + " " + route.Path)
 	}

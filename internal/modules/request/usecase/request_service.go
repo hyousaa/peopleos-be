@@ -19,17 +19,23 @@ import (
 	wfusecase "github.com/hyousaa/peopleos-be/internal/modules/workflow/usecase"
 	"github.com/hyousaa/peopleos-be/internal/platform/database"
 	"github.com/hyousaa/peopleos-be/internal/platform/ids"
+	"github.com/hyousaa/peopleos-be/internal/platform/telemetry"
 )
 
 const readPermission = "request:read"
 
 type Service struct {
-	repo     port.Repository
-	scopes   authport.ScopeReader
-	auditor  auditport.Writer
-	tx       database.Transactor
-	effect   port.ApprovalEffect
-	notifier notificationport.Notifier
+	repo      port.Repository
+	scopes    authport.ScopeReader
+	auditor   auditport.Writer
+	tx        database.Transactor
+	effect    port.ApprovalEffect
+	notifier  notificationport.Notifier
+	telemetry telemetry.Emitter
+}
+
+func (s *Service) SetTelemetry(emitter telemetry.Emitter) {
+	s.telemetry = emitter
 }
 
 func (s *Service) SetEffect(effect port.ApprovalEffect) {
@@ -134,6 +140,9 @@ func (s *Service) Submit(ctx context.Context, tenantID, actorID uuid.UUID, input
 			"status": domain.StatusInReview, "step_order": firstStepOrder(version.Steps),
 		}, requestID, ip)
 	})
+	if err == nil && s.telemetry != nil {
+		s.telemetry.Emit(ctx, "request_submitted", map[string]any{"request_type": instance.RequestType})
+	}
 	return instance, err
 }
 
@@ -283,6 +292,18 @@ func (s *Service) Decide(ctx context.Context, tenantID, actorID, taskID uuid.UUI
 			"status": domain.StatusInReview, "step_order": next.Order,
 		}, requestID, ip)
 	})
+	if err == nil && s.telemetry != nil {
+		decision := "approved"
+		if !approve {
+			decision = "rejected"
+		}
+		s.telemetry.Emit(ctx, "request_decision_recorded", map[string]any{
+			"decision": decision, "step_order": task.StepOrder,
+		})
+		if instance.Status == domain.StatusApproved || instance.Status == domain.StatusRejected {
+			s.telemetry.Emit(ctx, "request_completed", map[string]any{"final_status": instance.Status})
+		}
+	}
 	return task, instance, err
 }
 

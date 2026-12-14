@@ -17,6 +17,12 @@ type BalanceRow struct {
 }
 
 type Repository interface {
+	ListTypes(ctx context.Context, q database.Querier, tenantID uuid.UUID) ([]domain.LeaveType, error)
+	CreateType(ctx context.Context, q database.Querier, leaveType domain.LeaveType) error
+	UpdateType(ctx context.Context, q database.Querier, tenantID, id uuid.UUID, name *string, annualDays *float64) error
+	SoftDeleteType(ctx context.Context, q database.Querier, tenantID, id uuid.UUID) error
+	CountBalancesForType(ctx context.Context, q database.Querier, tenantID, id uuid.UUID) (int, error)
+
 	Balances(ctx context.Context, q database.Querier, tenantID, employeeID uuid.UUID, year int) ([]domain.Balance, error)
 	TypeByID(ctx context.Context, q database.Querier, tenantID, id uuid.UUID) (domain.LeaveType, error)
 	BalanceFor(ctx context.Context, q database.Querier, tenantID, employeeID, typeID uuid.UUID, year int) (BalanceRow, error)

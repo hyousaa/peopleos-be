@@ -45,7 +45,9 @@ import (
 	"github.com/hyousaa/peopleos-be/internal/platform/config"
 	"github.com/hyousaa/peopleos-be/internal/platform/database"
 	"github.com/hyousaa/peopleos-be/internal/platform/httpx"
+	"github.com/hyousaa/peopleos-be/internal/platform/ratelimit"
 	"github.com/hyousaa/peopleos-be/internal/platform/requestctx"
+	"github.com/hyousaa/peopleos-be/internal/platform/telemetry"
 )
 
 type Dependencies struct {
@@ -74,6 +76,7 @@ type Dependencies struct {
 	Leaves        *leaveusecase.Service
 	LeaveHandler  *leavehttp.Handler
 	Notifications *notifusecase.Service
+	Metrics       *telemetry.Metrics
 	NotifHandler  *notifhttp.Handler
 	AuditHandler  *audithttp.Handler
 	DashHandler   *dashhttp.Handler
@@ -100,6 +103,9 @@ func (a sessionAuthenticator) Authenticate(ctx context.Context, raw string) (req
 
 func NewDependencies(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool) *Dependencies {
 	clk := clock.Real{}
+	emitter := telemetry.NewEmitter(logger)
+	metrics := telemetry.NewMetrics()
+	auditWriter := auditpostgres.NewWriter(clk, emitter)
 	users := identitypostgres.NewUserRepository()
 	sessionRepo := identitypostgres.NewSessionRepository()
 	idle, absolute := 30*time.Minute, 12*time.Hour
@@ -117,39 +123,45 @@ func NewDependencies(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool)
 	if lockout == 0 {
 		lockout = 15 * time.Minute
 	}
-	login := usecase.NewLoginService(users, sessions, identitypassword.NewArgon2id(), auditpostgres.NewWriter(clk), clk, maxFailures, lockout)
+	login := usecase.NewLoginService(users, sessions, identitypassword.NewArgon2id(), auditWriter, clk, maxFailures, lockout)
 	resetTTL := cfg.ResetTokenTTL
 	if resetTTL == 0 {
 		resetTTL = 30 * time.Minute
 	}
-	resets := usecase.NewResetService(users, identitypostgres.NewResetRepository(), identitypassword.NewArgon2id(), sessions, auditpostgres.NewWriter(clk), clk, resetTTL)
+	resets := usecase.NewResetService(users, identitypostgres.NewResetRepository(), identitypassword.NewArgon2id(), sessions, auditWriter, clk, resetTTL)
 	tx := database.NewTransactor(pool)
 	checker := authpostgres.NewPermissionChecker(pool)
 	roleReader := authpostgres.NewRoleReader(pool)
 	me := usecase.NewMeService(users, roleReader)
-	userAdmin := usecase.NewUserService(users, roleReader, identitypostgres.NewEmployeeRepository(), identitypassword.NewArgon2id(), sessions, auditpostgres.NewWriter(clk), tx)
-	roles := authusecase.NewRoleService(authpostgres.NewRoleRepository(), auditpostgres.NewWriter(clk), tx)
+	userAdmin := usecase.NewUserService(users, roleReader, identitypostgres.NewEmployeeRepository(), identitypassword.NewArgon2id(), sessions, auditWriter, tx)
+	roles := authusecase.NewRoleService(authpostgres.NewRoleRepository(), auditWriter, tx)
 	roleHandler := rolehttp.NewHandler(roles)
-	organisation := orgusecase.NewService(orgpostgres.NewRepository(), auditpostgres.NewWriter(clk), tx)
+	organisation := orgusecase.NewService(orgpostgres.NewRepository(), auditWriter, tx)
 	orgHandler := orghttp.NewHandler(organisation, pool)
-	workflows := wfusecase.NewService(wfpostgres.NewRepository(), auditpostgres.NewWriter(clk), tx)
+	workflows := wfusecase.NewService(wfpostgres.NewRepository(), auditWriter, tx)
 	wfHandler := wfhttp.NewHandler(workflows, pool)
 	notifications := notifusecase.NewService(notifpostgres.NewRepository())
+	notifications.SetTelemetry(emitter)
 	notificationHandler := notifhttp.NewHandler(notifications, pool)
-	requests := requsecase.NewService(reqpostgres.NewRepository(), authpostgres.NewScopeReader(pool), auditpostgres.NewWriter(clk), tx)
+	requests := requsecase.NewService(reqpostgres.NewRepository(), authpostgres.NewScopeReader(pool), auditWriter, tx)
 	requests.SetNotifier(notifications)
+	requests.SetTelemetry(emitter)
 	reqHandler := reqhttp.NewHandler(requests, pool)
 	employeeRepo := emppostgres.NewRepository()
-	employees := empusecase.NewService(employeeRepo, authpostgres.NewScopeReader(pool), auditpostgres.NewWriter(clk), tx, requests)
+	employees := empusecase.NewService(employeeRepo, authpostgres.NewScopeReader(pool), auditWriter, tx, requests)
 	empHandler := emphttp.NewHandler(employees, pool)
+	employees.SetTelemetry(emitter)
 	leaveRepo := leavepostgres.NewRepository()
-	leaves := leaveusecase.NewService(leaveRepo, requests, auditpostgres.NewWriter(clk))
+	leaves := leaveusecase.NewService(leaveRepo, requests, auditWriter, tx)
 	leaves.SetNotifier(notifications)
+	leaves.SetTelemetry(emitter)
 	requests.SetEffect(reqport.Effects{
-		leaveusecase.NewEffect(leaveRepo, notifications),
-		empusecase.NewChangeEffect(employeeRepo, auditpostgres.NewWriter(clk), notifications),
+		leaveusecase.NewEffect(leaveRepo, notifications, emitter),
+		empusecase.NewChangeEffect(employeeRepo, auditWriter, notifications, emitter),
 	})
 	leaveHandler := leavehttp.NewHandler(leaves, pool)
+	identityHandler := httpadapter.NewHandler(login, sessions, me, resets, userAdmin, checker, tx, pool, cfg)
+	identityHandler.SetTelemetry(emitter)
 	auditReader := auditusecase.NewReader(auditpostgres.NewReader(), authpostgres.NewScopeReader(pool))
 	auditHandler := audithttp.NewHandler(auditReader, pool)
 	dashboard := dashusecase.NewService(dashpostgres.NewRepository(), checker, authpostgres.NewScopeReader(pool))
@@ -170,7 +182,7 @@ func NewDependencies(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool)
 		Me:            me,
 		Reset:         resets,
 		UserAdmin:     userAdmin,
-		Handler:       httpadapter.NewHandler(login, sessions, me, resets, userAdmin, checker, tx, pool, cfg),
+		Handler:       identityHandler,
 		Checker:       checker,
 		Roles:         roles,
 		RoleHandler:   roleHandler,
@@ -185,6 +197,7 @@ func NewDependencies(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool)
 		Leaves:        leaves,
 		LeaveHandler:  leaveHandler,
 		Notifications: notifications,
+		Metrics:       metrics,
 		NotifHandler:  notificationHandler,
 		AuditHandler:  auditHandler,
 		DashHandler:   dashboardHandler,
@@ -194,8 +207,23 @@ func NewDependencies(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool)
 
 func NewAPIRouter(deps *Dependencies) *gin.Engine {
 	r := NewRouter(deps.Config, deps.Logger)
+	r.Use(httpx.BodyLimit(deps.Config.MaxBodyBytes))
+	r.Use(HTTPMetrics(deps.Metrics))
 	r.GET("/readyz", httpx.Ready(deps.Pool))
+	r.GET("/metrics", deps.Metrics.Handler())
 	r.Use(TenantGuard(deps.Logger))
-	registerRoutes(r, deps)
+	authPerMin, writePerMin, burst := deps.Config.AuthRatePerMin, deps.Config.WriteRatePerMin, deps.Config.RateBurst
+	if authPerMin < 1 {
+		authPerMin = 10
+	}
+	if writePerMin < 1 {
+		writePerMin = 60
+	}
+	if burst < 1 {
+		burst = 60
+	}
+	authLimiter := ratelimit.New(authPerMin, burst)
+	writeLimiter := ratelimit.New(writePerMin, burst)
+	registerRoutes(r, deps, authLimiter, writeLimiter)
 	return r
 }

@@ -16,19 +16,26 @@ import (
 	requestdomain "github.com/hyousaa/peopleos-be/internal/modules/request/domain"
 	requestusecase "github.com/hyousaa/peopleos-be/internal/modules/request/usecase"
 	"github.com/hyousaa/peopleos-be/internal/platform/database"
+	"github.com/hyousaa/peopleos-be/internal/platform/telemetry"
 )
 
 const leaveWorkflowName = "Leave"
 
 type Service struct {
-	repo     port.Repository
-	requests *requestusecase.Service
-	auditor  auditport.Writer
-	notifier notificationport.Notifier
+	repo      port.Repository
+	requests  *requestusecase.Service
+	auditor   auditport.Writer
+	tx        database.Transactor
+	notifier  notificationport.Notifier
+	telemetry telemetry.Emitter
 }
 
-func NewService(repo port.Repository, requests *requestusecase.Service, auditor auditport.Writer) *Service {
-	return &Service{repo: repo, requests: requests, auditor: auditor}
+func (s *Service) SetTelemetry(emitter telemetry.Emitter) {
+	s.telemetry = emitter
+}
+
+func NewService(repo port.Repository, requests *requestusecase.Service, auditor auditport.Writer, tx database.Transactor) *Service {
+	return &Service{repo: repo, requests: requests, auditor: auditor, tx: tx}
 }
 
 func (s *Service) SetNotifier(notifier notificationport.Notifier) {
@@ -110,11 +117,15 @@ func (s *Service) Submit(ctx context.Context, q database.Querier, tenantID, user
 	if err != nil {
 		return requestdomain.Instance{}, err
 	}
-	return s.requests.Submit(ctx, tenantID, userID, requestusecase.SubmitInput{
+	instance, err := s.requests.Submit(ctx, tenantID, userID, requestusecase.SubmitInput{
 		DefinitionID: definitionID,
 		RequestType:  "leave",
 		Payload:      payload,
 	}, requestID, ip)
+	if err == nil && s.telemetry != nil {
+		s.telemetry.Emit(ctx, "leave_requested", map[string]any{"leave_type": leaveType.Name, "duration_days": days})
+	}
+	return instance, err
 }
 
 func (s *Service) History(ctx context.Context, q database.Querier, tenantID, userID uuid.UUID) ([]domain.HistoryItem, error) {

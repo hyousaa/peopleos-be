@@ -10,14 +10,20 @@ import (
 	"github.com/hyousaa/peopleos-be/internal/modules/notification/port"
 	"github.com/hyousaa/peopleos-be/internal/platform/database"
 	"github.com/hyousaa/peopleos-be/internal/platform/ids"
+	"github.com/hyousaa/peopleos-be/internal/platform/telemetry"
 )
 
 type Service struct {
-	repo port.Repository
+	repo      port.Repository
+	telemetry telemetry.Emitter
 }
 
 func NewService(repo port.Repository) *Service {
 	return &Service{repo: repo}
+}
+
+func (s *Service) SetTelemetry(emitter telemetry.Emitter) {
+	s.telemetry = emitter
 }
 
 func (s *Service) Notify(ctx context.Context, q database.Querier, tenantID, userID uuid.UUID, kind string, payload map[string]any) error {
@@ -25,9 +31,15 @@ func (s *Service) Notify(ctx context.Context, q database.Querier, tenantID, user
 	if err != nil {
 		return err
 	}
-	return s.repo.Create(ctx, q, domain.Notification{
+	if err := s.repo.Create(ctx, q, domain.Notification{
 		ID: ids.New(), TenantID: tenantID, UserID: userID, Kind: kind, Payload: body,
-	})
+	}); err != nil {
+		return err
+	}
+	if s.telemetry != nil {
+		s.telemetry.Emit(ctx, "notification_delivered", map[string]any{"notification_type": kind})
+	}
+	return nil
 }
 
 func (s *Service) NotifyPermission(ctx context.Context, q database.Querier, tenantID uuid.UUID, permission, kind string, payload map[string]any, exclude *uuid.UUID) error {

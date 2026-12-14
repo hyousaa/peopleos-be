@@ -6,14 +6,60 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
 	"github.com/hyousaa/peopleos-be/internal/platform/httpx"
+	"github.com/hyousaa/peopleos-be/internal/platform/ratelimit"
 	"github.com/hyousaa/peopleos-be/internal/platform/requestctx"
+	"github.com/hyousaa/peopleos-be/internal/platform/telemetry"
 )
+
+func LimitAuth(limiter *ratelimit.Limiter) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		ok, retry := limiter.Allow(c.ClientIP())
+		if !ok {
+			c.Header("Retry-After", strconv.Itoa(retry))
+			httpx.WriteError(c, 429, "RATE_LIMITED", "too many attempts, retry later")
+			c.Abort()
+			return
+		}
+		c.Next()
+	}
+}
+
+func LimitUser(limiter *ratelimit.Limiter) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		principal, ok := requestctx.Get(c.Request.Context())
+		if !ok {
+			c.Next()
+			return
+		}
+		allowed, retry := limiter.Allow(principal.UserID.String())
+		if !allowed {
+			c.Header("Retry-After", strconv.Itoa(retry))
+			httpx.WriteError(c, 429, "RATE_LIMITED", "too many writes, retry later")
+			c.Abort()
+			return
+		}
+		c.Next()
+	}
+}
+
+func HTTPMetrics(metrics *telemetry.Metrics) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		start := time.Now()
+		c.Next()
+		status := strconv.Itoa(c.Writer.Status())
+		metrics.Inc(`peopleos_http_requests_total{method="` + c.Request.Method + `",status="` + status + `"} 1`)
+		metrics.Add(`peopleos_http_duration_seconds_sum{method="`+c.Request.Method+`",status="`+status+`"}`, time.Since(start).Seconds())
+		metrics.Inc(`peopleos_http_duration_seconds_count{method="` + c.Request.Method + `",status="` + status + `"} 1`)
+	}
+}
 
 const maxGuardBody = 1 << 20
 

@@ -17,6 +17,7 @@ import (
 	requestusecase "github.com/hyousaa/peopleos-be/internal/modules/request/usecase"
 	"github.com/hyousaa/peopleos-be/internal/platform/database"
 	"github.com/hyousaa/peopleos-be/internal/platform/ids"
+	"github.com/hyousaa/peopleos-be/internal/platform/telemetry"
 )
 
 const readPermission = "employee:read"
@@ -34,11 +35,16 @@ type CreateInput struct {
 }
 
 type Service struct {
-	repo     port.Repository
-	scopes   authport.ScopeReader
-	auditor  auditport.Writer
-	tx       database.Transactor
-	requests *requestusecase.Service
+	repo      port.Repository
+	scopes    authport.ScopeReader
+	auditor   auditport.Writer
+	tx        database.Transactor
+	requests  *requestusecase.Service
+	telemetry telemetry.Emitter
+}
+
+func (s *Service) SetTelemetry(emitter telemetry.Emitter) {
+	s.telemetry = emitter
 }
 
 func NewService(repo port.Repository, scopes authport.ScopeReader, auditor auditport.Writer, tx database.Transactor, requests *requestusecase.Service) *Service {
@@ -113,6 +119,9 @@ func (s *Service) Create(ctx context.Context, tenantID, actorID uuid.UUID, input
 			IP:        ip,
 		})
 	})
+	if err == nil && s.telemetry != nil {
+		s.telemetry.Emit(ctx, "employee_created", map[string]any{"department_id": employee.DepartmentID})
+	}
 	return employee, err
 }
 

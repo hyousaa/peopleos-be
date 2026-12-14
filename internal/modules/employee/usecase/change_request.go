@@ -15,6 +15,7 @@ import (
 	notificationport "github.com/hyousaa/peopleos-be/internal/modules/notification/port"
 	requestusecase "github.com/hyousaa/peopleos-be/internal/modules/request/usecase"
 	"github.com/hyousaa/peopleos-be/internal/platform/database"
+	"github.com/hyousaa/peopleos-be/internal/platform/telemetry"
 )
 
 const changeWorkflowName = "Employee change"
@@ -64,6 +65,9 @@ func (s *Service) SubmitChange(ctx context.Context, q database.Querier, tenantID
 	}, requestID, ip)
 	if err != nil {
 		return uuid.Nil, err
+	}
+	if s.telemetry != nil {
+		s.telemetry.Emit(ctx, "employee_change_requested", map[string]any{"field_group": field})
 	}
 	return instance.ID, nil
 }
@@ -163,13 +167,18 @@ func jsonString(raw json.RawMessage) string {
 }
 
 type ChangeEffect struct {
-	repo     port.Repository
-	auditor  auditport.Writer
-	notifier notificationport.Notifier
+	repo      port.Repository
+	auditor   auditport.Writer
+	notifier  notificationport.Notifier
+	telemetry telemetry.Emitter
 }
 
-func NewChangeEffect(repo port.Repository, auditor auditport.Writer, notifier notificationport.Notifier) *ChangeEffect {
-	return &ChangeEffect{repo: repo, auditor: auditor, notifier: notifier}
+func NewChangeEffect(repo port.Repository, auditor auditport.Writer, notifier notificationport.Notifier, emitters ...telemetry.Emitter) *ChangeEffect {
+	effect := &ChangeEffect{repo: repo, auditor: auditor, notifier: notifier}
+	if len(emitters) > 0 {
+		effect.telemetry = emitters[0]
+	}
+	return effect
 }
 
 func (e *ChangeEffect) Apply(ctx context.Context, q database.Querier, tenantID, instanceID uuid.UUID) error {
@@ -209,6 +218,9 @@ func (e *ChangeEffect) Apply(ctx context.Context, q database.Querier, tenantID, 
 		After:  map[string]any{body.Field: json.RawMessage(newJSON), "instance_id": instanceID.String()},
 	}); err != nil {
 		return err
+	}
+	if e.telemetry != nil {
+		e.telemetry.Emit(ctx, "employee_change_applied", map[string]any{"field_group": body.Field})
 	}
 	if e.notifier != nil {
 		var exclude *uuid.UUID

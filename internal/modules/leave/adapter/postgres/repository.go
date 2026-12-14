@@ -20,6 +20,55 @@ func NewRepository() *Repository {
 	return &Repository{}
 }
 
+func (r *Repository) ListTypes(ctx context.Context, q database.Querier, tenantID uuid.UUID) ([]domain.LeaveType, error) {
+	rows, err := q.Query(ctx, `SELECT id, tenant_id, name, annual_days FROM leave_types
+		WHERE tenant_id = $1 AND deleted_at IS NULL ORDER BY lower(name)`, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var types []domain.LeaveType
+	for rows.Next() {
+		var leaveType domain.LeaveType
+		if err := rows.Scan(&leaveType.ID, &leaveType.TenantID, &leaveType.Name, &leaveType.AnnualDays); err != nil {
+			return nil, err
+		}
+		types = append(types, leaveType)
+	}
+	return types, rows.Err()
+}
+
+func (r *Repository) CreateType(ctx context.Context, q database.Querier, leaveType domain.LeaveType) error {
+	_, err := q.Exec(ctx, `INSERT INTO leave_types (id, tenant_id, name, annual_days) VALUES ($1, $2, $3, $4)`,
+		leaveType.ID, leaveType.TenantID, leaveType.Name, leaveType.AnnualDays)
+	return err
+}
+
+func (r *Repository) UpdateType(ctx context.Context, q database.Querier, tenantID, id uuid.UUID, name *string, annualDays *float64) error {
+	if name != nil {
+		if _, err := q.Exec(ctx, `UPDATE leave_types SET name = $1 WHERE tenant_id = $2 AND id = $3 AND deleted_at IS NULL`, *name, tenantID, id); err != nil {
+			return err
+		}
+	}
+	if annualDays != nil {
+		if _, err := q.Exec(ctx, `UPDATE leave_types SET annual_days = $1 WHERE tenant_id = $2 AND id = $3 AND deleted_at IS NULL`, *annualDays, tenantID, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *Repository) SoftDeleteType(ctx context.Context, q database.Querier, tenantID, id uuid.UUID) error {
+	_, err := q.Exec(ctx, `UPDATE leave_types SET deleted_at = now() WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL`, tenantID, id)
+	return err
+}
+
+func (r *Repository) CountBalancesForType(ctx context.Context, q database.Querier, tenantID, id uuid.UUID) (int, error) {
+	var count int
+	err := q.QueryRow(ctx, `SELECT count(*) FROM leave_balances WHERE tenant_id = $1 AND leave_type_id = $2`, tenantID, id).Scan(&count)
+	return count, err
+}
+
 func (r *Repository) Balances(ctx context.Context, q database.Querier, tenantID, employeeID uuid.UUID, year int) ([]domain.Balance, error) {
 	rows, err := q.Query(ctx, `
 		SELECT t.id, t.name, COALESCE(b.remaining, 0)
