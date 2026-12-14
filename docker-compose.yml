@@ -5,8 +5,6 @@ services:
       POSTGRES_USER: peopleos
       POSTGRES_PASSWORD: peopleos_dev
       POSTGRES_DB: peopleos
-    ports:
-      - "5432:5432"
     volumes:
       - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
       - peopleos-db:/var/lib/postgresql/data
@@ -15,6 +13,50 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+  migrate:
+    build: .
+    command: ["/app/migrate", "up"]
+    environment:
+      DATABASE_URL: postgres://peopleos:peopleos_dev@db:5432/peopleos?sslmode=disable
+      APP_ENV: demo
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  seed:
+    build: .
+    command: ["/app/seed"]
+    environment:
+      DATABASE_URL: postgres://peopleos:peopleos_dev@db:5432/peopleos?sslmode=disable
+      SEED_PASSWORD: ${SEED_PASSWORD:?SEED_PASSWORD is required for the demo seed}
+      APP_ENV: demo
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+
+  api:
+    build: .
+    environment:
+      DATABASE_URL: postgres://peopleos:peopleos_dev@db:5432/peopleos?sslmode=disable
+      APP_ENV: demo
+      HTTP_ADDR: :8080
+      COOKIE_SECURE: "false"
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    expose:
+      - "8080"
+
+  web:
+    build: ../peopleos-fe
+    depends_on:
+      api:
+        condition: service_started
+    ports:
+      - "8080:80"
 
 volumes:
   peopleos-db:

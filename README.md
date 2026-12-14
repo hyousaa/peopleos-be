@@ -32,6 +32,19 @@ Each module follows the Clean Architecture dependency rule in ADR-0006: dependen
 
 Go 1.27.5+, Docker + Docker Compose, `golangci-lint@2.15.0` (pinned via `mise`), `psql` client. The patch version matters: older toolchains carry reachable standard-library advisories.
 
+## One-command demo
+
+The full stack (Postgres, migrations, seed, API, web client) runs from this repository:
+
+```bash
+SEED_PASSWORD='choose-a-demo-password' docker compose up --build
+```
+
+Open `http://localhost:8080` and sign in as `admin@acme.test`, `manager@acme.test` or
+`employee@acme.test` with the password you passed. `migrate` and `seed` run once before
+the API starts, and the web container proxies `/api` to the API so the session cookie
+stays same-origin. This is a demonstration environment, not a production deployment.
+
 ## Running locally
 
 ```bash
