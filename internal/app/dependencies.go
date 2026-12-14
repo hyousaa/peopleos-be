@@ -13,6 +13,9 @@ import (
 	authpostgres "github.com/hyousaa/peopleos-be/internal/modules/authorization/adapter/postgres"
 	authport "github.com/hyousaa/peopleos-be/internal/modules/authorization/port"
 	authusecase "github.com/hyousaa/peopleos-be/internal/modules/authorization/usecase"
+	emphttp "github.com/hyousaa/peopleos-be/internal/modules/employee/adapter/http"
+	emppostgres "github.com/hyousaa/peopleos-be/internal/modules/employee/adapter/postgres"
+	empusecase "github.com/hyousaa/peopleos-be/internal/modules/employee/usecase"
 	httpadapter "github.com/hyousaa/peopleos-be/internal/modules/identity/adapter/http"
 	identitypassword "github.com/hyousaa/peopleos-be/internal/modules/identity/adapter/password"
 	identitypostgres "github.com/hyousaa/peopleos-be/internal/modules/identity/adapter/postgres"
@@ -44,6 +47,8 @@ type Dependencies struct {
 	RoleHandler   *rolehttp.Handler
 	Organisation  *orgusecase.Service
 	OrgHandler    *orghttp.Handler
+	Employees     *empusecase.Service
+	EmpHandler    *emphttp.Handler
 	Authenticator SessionAuthenticator
 }
 
@@ -99,6 +104,8 @@ func NewDependencies(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool)
 	roleHandler := rolehttp.NewHandler(roles)
 	organisation := orgusecase.NewService(orgpostgres.NewRepository(), auditpostgres.NewWriter(clk), tx)
 	orgHandler := orghttp.NewHandler(organisation, pool)
+	employees := empusecase.NewService(emppostgres.NewRepository(), authpostgres.NewScopeReader(pool), auditpostgres.NewWriter(clk), tx)
+	empHandler := emphttp.NewHandler(employees, pool)
 	cookieName := cfg.SessionCookieName
 	if cookieName == "" {
 		cookieName = "peopleos_session"
@@ -121,6 +128,8 @@ func NewDependencies(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool)
 		RoleHandler:   roleHandler,
 		Organisation:  organisation,
 		OrgHandler:    orgHandler,
+		Employees:     employees,
+		EmpHandler:    empHandler,
 		Authenticator: sessionAuthenticator{sessions: sessions, db: pool, cookieName: cookieName},
 	}
 }

@@ -35,6 +35,10 @@ var inventory = []RouteInfo{
 	{Method: "PATCH", Path: "/api/v1/positions/:id", AuthRequired: true, Permission: "position:update"},
 	{Method: "DELETE", Path: "/api/v1/positions/:id", AuthRequired: true, Permission: "position:update"},
 	{Method: "GET", Path: "/api/v1/organisation/tree", AuthRequired: true, Permission: "organisation:read"},
+	{Method: "GET", Path: "/api/v1/employees", AuthRequired: true, Permission: "employee:read"},
+	{Method: "POST", Path: "/api/v1/employees", AuthRequired: true, Permission: "employee:create"},
+	{Method: "GET", Path: "/api/v1/employees/:id", AuthRequired: true, Permission: "employee:read"},
+	{Method: "GET", Path: "/api/v1/employees/:id/history", AuthRequired: true, Permission: "employee:read"},
 }
 
 func RegisteredRoutes() []RouteInfo {
@@ -106,6 +110,14 @@ func routeHandler(route RouteInfo, deps *Dependencies) gin.HandlerFunc {
 		return deps.OrgHandler.DeletePosition
 	case route.Path == "/api/v1/organisation/tree":
 		return deps.OrgHandler.Tree
+	case route.Path == "/api/v1/employees" && route.Method == "GET":
+		return deps.EmpHandler.List
+	case route.Path == "/api/v1/employees" && route.Method == "POST":
+		return deps.EmpHandler.Create
+	case route.Path == "/api/v1/employees/:id" && route.Method == "GET":
+		return deps.EmpHandler.Get
+	case route.Path == "/api/v1/employees/:id/history":
+		return deps.EmpHandler.History
 	default:
 		panic("no handler registered for " + route.Method + " " + route.Path)
 	}
