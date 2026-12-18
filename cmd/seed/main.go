@@ -99,6 +99,40 @@ func seed(ctx context.Context, tx pgx.Tx, hash string) error {
 			return err
 		}
 
+		roleGrants := map[string][]string{
+			"HR Administrator": {
+				"employee:read", "employee:create", "employee:update", "employee:change-request",
+				"request:read", "request:create", "approval:read", "approval:decide",
+				"workflow:read", "workflow:configure", "audit:read", "dashboard:read",
+				"organisation:read", "department:read", "position:read",
+				"leave:read", "leave:request", "leave-policy:read", "leave-policy:manage",
+				"user:read", "role:read",
+			},
+			"Department Manager": {
+				"employee:read", "request:read", "request:create", "approval:read", "approval:decide",
+				"dashboard:read", "leave:read", "leave:request", "organisation:read",
+			},
+			"Employee": {
+				"employee:read", "employee:change-request", "request:read", "request:create", "workflow:read",
+				"leave:read", "leave:request", "organisation:read",
+			},
+			"Internal Auditor": {
+				"audit:read", "employee:read", "request:read", "dashboard:read", "organisation:read",
+			},
+		}
+		for roleName, keys := range roleGrants {
+			roleID := deterministicID(tenant.id, "role:"+roleName)
+			for _, key := range keys {
+				if _, err := tx.Exec(ctx, `
+					INSERT INTO role_permissions (tenant_id, role_id, permission_id)
+					SELECT $1, $2, p.id FROM permissions p WHERE p.resource || ':' || p.action = $3
+					ON CONFLICT DO NOTHING
+				`, tenant.id, roleID, key); err != nil {
+					return err
+				}
+			}
+		}
+
 		for _, user := range seededUsers {
 			userID := deterministicID(tenant.id, "user:"+user.local)
 			email := fmt.Sprintf("%s@%s", user.local, tenant.host)
@@ -203,7 +237,7 @@ func seed(ctx context.Context, tx pgx.Tx, hash string) error {
 		}{
 			{"Onboarding", []string{"manager", "role:HR Administrator"}},
 			{"Employee change", []string{"manager"}},
-			{"Leave", []string{"manager", "role:HR Administrator"}},
+			{"Leave", []string{"manager"}},
 		} {
 			definitionID := deterministicID(tenant.id, "workflow:"+definition.name)
 			if _, err := tx.Exec(ctx, `

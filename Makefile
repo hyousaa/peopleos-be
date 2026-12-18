@@ -39,5 +39,8 @@ check: build test-unit test-integration test-isolation lint vuln secrets
 demo:
 	docker compose up --build
 
+demo-local:
+	./scripts/demo.sh
+
 demo-down:
 	docker compose down

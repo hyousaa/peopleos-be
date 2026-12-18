@@ -44,6 +44,19 @@ Open `http://localhost:8080` and sign in as `admin@acme.test`, `manager@acme.tes
 `employee@acme.test` with the password you passed. `migrate` and `seed` run once before
 the API starts, and the web container proxies `/api` to the API so the session cookie
 stays same-origin. This is a demonstration environment, not a production deployment.
+The container path is wired but not yet rehearsed end to end; the rehearsed one-command
+path is `make demo-local` below.
+
+### Rehearsed one-command path (no image builds)
+
+```bash
+SEED_PASSWORD='choose-a-demo-password' make demo-local
+```
+
+That starts Postgres from the compose file, builds and runs the Go binaries, seeds the
+demo, builds the frontend and serves it with `vite preview` on `http://localhost:4173`,
+proxying `/api` to the API on `:8080`. Requires Go, Node and the sibling `peopleos-fe`
+checkout.
 
 ## Running locally
 
