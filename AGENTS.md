@@ -69,6 +69,24 @@ Module rules are in [`internal/AGENTS.md`](internal/AGENTS.md).
 - Do not hard-delete employees or audit rows. Do not store secrets or real personal data.
 - Go version and dependency versions are pinned deliberately; an upgrade is its own change.
 
+## Skills to use
+
+Skills live in `~/.agents/skills/<name>/SKILL.md`. Load only the skill that matches the situation; these rows are required when the situation applies.
+
+| Situation | Skill |
+|---|---|
+| Any behaviour change or bug fix that needs a test first | `test-driven-development` |
+| A bug, failing test or unexpected behaviour | `systematic-debugging` |
+| Before claiming work complete or merging | `verification-before-completion`, `code-review-and-quality` |
+| Designing or changing an endpoint, DTO or module boundary | `api-and-interface-design` |
+| Auth, tenant scoping, input handling, secrets or audit | `security-and-hardening` |
+| Metrics, structured logging or event emission | `observability-and-instrumentation` |
+| Verifying Go, Gin or pgx behaviour against official docs | `source-driven-development` |
+| A performance change or NFR-driven work | `performance-optimization` |
+| Recording an architecture decision | `documentation-and-adrs` |
+
+Do not load every skill for one change. When none fits, follow the SDF work item and the repository standards; do not improvise product behaviour.
+
 ## Context loading strategy
 
 1. Read this file.
