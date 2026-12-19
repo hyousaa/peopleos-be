@@ -1,7 +1,11 @@
 package postgres
 
 import (
+	"bytes"
 	"context"
+	"encoding/csv"
+	"net"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -31,7 +35,7 @@ func (r *Reader) List(ctx context.Context, q database.Querier, tenantID uuid.UUI
 		return nil, 0, err
 	}
 	rows, err := q.Query(ctx, `
-		SELECT id, actor_user_id, action, entity_type, entity_id, before_value, after_value, request_id, ip::text, occurred_at
+		SELECT id, actor_user_id, action, entity_type, entity_id, before_value, after_value, request_id, host(ip), occurred_at
 		FROM audit_logs `+where+`
 		ORDER BY occurred_at DESC, id DESC
 		LIMIT $8 OFFSET $9`,
@@ -51,4 +55,118 @@ func (r *Reader) List(ctx context.Context, q database.Querier, tenantID uuid.UUI
 		events = append(events, event)
 	}
 	return events, total, rows.Err()
+}
+
+func (r *Reader) Verify(ctx context.Context, q database.Querier, tenantID uuid.UUID, from, to *string) (int, *uuid.UUID, error) {
+	rows, err := q.Query(ctx, `
+		SELECT id, actor_user_id, action, entity_type, entity_id, before_value, after_value, request_id, host(ip), occurred_at, prev_hash, entry_hash
+		FROM audit_logs
+		WHERE tenant_id = $1 AND entry_hash IS NOT NULL
+		  AND ($2::timestamptz IS NULL OR occurred_at >= $2)
+		  AND ($3::timestamptz IS NULL OR occurred_at <= $3)
+		ORDER BY chain_seq
+	`, tenantID, from, to)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer rows.Close()
+
+	previous := ""
+	checked := 0
+	for rows.Next() {
+		var row domain.EventRow
+		var prev *string
+		var entry string
+		if err := rows.Scan(&row.ID, &row.ActorUserID, &row.Action, &row.EntityType, &row.EntityID,
+			&row.Before, &row.After, &row.RequestID, &row.IP, &row.OccurredAt, &prev, &entry); err != nil {
+			return checked, nil, err
+		}
+		expectedPrev := ""
+		if prev != nil {
+			expectedPrev = *prev
+		}
+		if expectedPrev != previous {
+			return checked, &row.ID, nil
+		}
+		canonical, err := canonicalBytes(row.ID.String(), domain.Event{
+			TenantID: tenantID, Action: row.Action, EntityType: row.EntityType,
+			ActorUserID: row.ActorUserID, EntityID: row.EntityID,
+			RequestID: stringValue(row.RequestID), IP: parseIP(row.IP),
+		}, row.OccurredAt, row.Before, row.After)
+		if err != nil {
+			return checked, nil, err
+		}
+		if domain.Digest(previous, canonical) != entry {
+			return checked, &row.ID, nil
+		}
+		previous = entry
+		checked++
+	}
+	return checked, nil, rows.Err()
+}
+
+func (r *Reader) Export(ctx context.Context, q database.Querier, tenantID uuid.UUID, filter port.Filter) ([]byte, error) {
+	rows, err := q.Query(ctx, `
+		SELECT id, actor_user_id, action, entity_type, entity_id, before_value, after_value, request_id, host(ip), occurred_at, prev_hash, entry_hash
+		FROM audit_logs
+		WHERE tenant_id = $1
+		  AND ($2::uuid IS NULL OR actor_user_id = $2)
+		  AND ($3 = '' OR action = $3)
+		  AND ($4 = '' OR entity_type = $4)
+		  AND ($5::uuid IS NULL OR entity_id = $5)
+		  AND ($6::timestamptz IS NULL OR occurred_at >= $6)
+		  AND ($7::timestamptz IS NULL OR occurred_at <= $7)
+		ORDER BY chain_seq
+	`, tenantID, filter.ActorUserID, filter.Action, filter.EntityType, filter.EntityID, filter.From, filter.To)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var buffer bytes.Buffer
+	writer := csv.NewWriter(&buffer)
+	_ = writer.Write([]string{"id", "occurred_at", "actor_user_id", "action", "entity_type", "entity_id", "before", "after", "request_id", "ip", "prev_hash", "entry_hash"})
+	for rows.Next() {
+		var row domain.EventRow
+		var prev, entry *string
+		if err := rows.Scan(&row.ID, &row.ActorUserID, &row.Action, &row.EntityType, &row.EntityID,
+			&row.Before, &row.After, &row.RequestID, &row.IP, &row.OccurredAt, &prev, &entry); err != nil {
+			return nil, err
+		}
+		_ = writer.Write([]string{
+			row.ID.String(), row.OccurredAt.UTC().Format(time.RFC3339Nano), derefUUID(row.ActorUserID),
+			row.Action, row.EntityType, derefUUID(row.EntityID), string(row.Before), string(row.After),
+			stringValue(row.RequestID), stringValue(row.IP), derefString(prev), derefString(entry),
+		})
+	}
+	writer.Flush()
+	if err := writer.Error(); err != nil {
+		return nil, err
+	}
+	return buffer.Bytes(), rows.Err()
+}
+
+func derefUUID(value *uuid.UUID) string {
+	if value == nil {
+		return ""
+	}
+	return value.String()
+}
+
+func derefString(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}
+
+func stringValue(value *string) string {
+	return derefString(value)
+}
+
+func parseIP(value *string) net.IP {
+	if value == nil {
+		return nil
+	}
+	return net.ParseIP(*value)
 }

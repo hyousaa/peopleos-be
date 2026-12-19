@@ -5,6 +5,8 @@ services:
       POSTGRES_USER: peopleos
       POSTGRES_PASSWORD: peopleos_dev
       POSTGRES_DB: peopleos
+    ports:
+      - "5432:5432"
     volumes:
       - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
       - peopleos-demo-db:/var/lib/postgresql/data
@@ -45,6 +47,7 @@ services:
       APP_ENV: demo
       HTTP_ADDR: :8080
       COOKIE_SECURE: "false"
+      RATE_BURST: "120"
     depends_on:
       seed:
         condition: service_completed_successfully

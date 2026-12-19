@@ -1,6 +1,8 @@
 package httpadapter
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -71,6 +73,51 @@ func (h *Handler) List(c *gin.Context) {
 		data = append(data, eventDTO(event))
 	}
 	c.JSON(http.StatusOK, ListResponse{Data: data, Meta: Meta{Page: filter.Page, PerPage: filter.PerPage, Total: total}})
+}
+
+func (h *Handler) Verify(c *gin.Context) {
+	from := optionalTime(c, "from")
+	to := optionalTime(c, "to")
+	principal, _ := requestctx.Get(c.Request.Context())
+	checked, brokenAt, err := h.reader.Verify(c.Request.Context(), h.db, principal.TenantID, principal.UserID, from, to)
+	switch {
+	case errors.Is(err, port.ErrForbidden):
+		httpx.WriteError(c, http.StatusForbidden, "FORBIDDEN", "audit read requires tenant scope")
+		return
+	case err != nil:
+		httpx.WriteError(c, http.StatusInternalServerError, "INTERNAL", "internal error")
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"checked": checked, "ok": brokenAt == nil, "broken_at": brokenAt})
+}
+
+func (h *Handler) Export(c *gin.Context) {
+	filter, ok := parseFilter(c)
+	if !ok {
+		return
+	}
+	principal, _ := requestctx.Get(c.Request.Context())
+	body, err := h.reader.Export(c.Request.Context(), h.db, principal.TenantID, principal.UserID, filter)
+	switch {
+	case errors.Is(err, port.ErrForbidden):
+		httpx.WriteError(c, http.StatusForbidden, "FORBIDDEN", "audit read requires tenant scope")
+		return
+	case err != nil:
+		httpx.WriteError(c, http.StatusInternalServerError, "INTERNAL", "internal error")
+		return
+	}
+	sum := sha256.Sum256(body)
+	c.Header("Content-Disposition", `attachment; filename="audit-log.csv"`)
+	c.Header("X-Content-SHA256", hex.EncodeToString(sum[:]))
+	c.Data(http.StatusOK, "text/csv; charset=utf-8", body)
+}
+
+func optionalTime(c *gin.Context, name string) *string {
+	value := c.Query(name)
+	if value == "" {
+		return nil
+	}
+	return &value
 }
 
 func parseFilter(c *gin.Context) (port.Filter, bool) {

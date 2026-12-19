@@ -11,6 +11,7 @@ type RoleDTO struct {
 	Name     string    `json:"name"`
 	Scope    string    `json:"scope"`
 	IsActive bool      `json:"is_active"`
+	IsSystem bool      `json:"is_system"`
 }
 
 type CreateRoleRequest struct {
@@ -46,6 +47,6 @@ type RoleListResponse struct {
 	Data []RoleAccessDTO `json:"data"`
 }
 
-func roleDTO(id uuid.UUID, name, scope string, isActive bool) RoleDTO {
-	return RoleDTO{ID: id, Name: name, Scope: scope, IsActive: isActive}
+func roleDTO(id uuid.UUID, name, scope string, isActive, isSystem bool) RoleDTO {
+	return RoleDTO{ID: id, Name: name, Scope: scope, IsActive: isActive, IsSystem: isSystem}
 }

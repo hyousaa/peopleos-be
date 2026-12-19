@@ -64,6 +64,8 @@ var inventory = []RouteInfo{
 	{Method: "GET", Path: "/api/v1/notifications", AuthRequired: true},
 	{Method: "PATCH", Path: "/api/v1/notifications/:id", AuthRequired: true},
 	{Method: "GET", Path: "/api/v1/audit-logs", AuthRequired: true, Permission: "audit:read"},
+	{Method: "GET", Path: "/api/v1/audit-logs/verify", AuthRequired: true, Permission: "audit:read"},
+	{Method: "GET", Path: "/api/v1/audit-logs/export", AuthRequired: true, Permission: "audit:read"},
 	{Method: "GET", Path: "/api/v1/dashboard/summary", AuthRequired: true},
 	{Method: "GET", Path: "/api/v1/leave-types", AuthRequired: true, Permission: "leave-policy:read"},
 	{Method: "POST", Path: "/api/v1/leave-types", AuthRequired: true, Permission: "leave-policy:manage"},
@@ -190,6 +192,10 @@ func routeHandler(route RouteInfo, deps *Dependencies) gin.HandlerFunc {
 		return deps.NotifHandler.MarkRead
 	case route.Path == "/api/v1/audit-logs":
 		return deps.AuditHandler.List
+	case route.Path == "/api/v1/audit-logs/verify":
+		return deps.AuditHandler.Verify
+	case route.Path == "/api/v1/audit-logs/export":
+		return deps.AuditHandler.Export
 	case route.Path == "/api/v1/dashboard/summary":
 		return deps.DashHandler.Summary
 	case route.Path == "/api/v1/leave-types" && route.Method == "GET":

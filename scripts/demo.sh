@@ -40,7 +40,7 @@ go build -o "$BIN_DIR/seed" ./cmd/seed
 "$BIN_DIR/migrate" up
 "$BIN_DIR/seed"
 
-APP_ENV=demo COOKIE_SECURE=false HTTP_ADDR=":$API_PORT" "$BIN_DIR/api" >"$BIN_DIR/api.log" 2>&1 &
+APP_ENV=demo COOKIE_SECURE=false RATE_BURST=120 HTTP_ADDR=":$API_PORT" "$BIN_DIR/api" >"$BIN_DIR/api.log" 2>&1 &
 API_PID=$!
 for _ in $(seq 1 30); do
   if curl -fsS "http://localhost:$API_PORT/readyz" >/dev/null 2>&1; then

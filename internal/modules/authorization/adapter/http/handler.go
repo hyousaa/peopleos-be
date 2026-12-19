@@ -40,7 +40,7 @@ func (h *Handler) Create(c *gin.Context) {
 		httpx.WriteError(c, http.StatusInternalServerError, "INTERNAL", "internal error")
 		return
 	}
-	c.JSON(http.StatusCreated, roleDTO(role.ID, role.Name, role.Scope, role.IsActive))
+	c.JSON(http.StatusCreated, roleDTO(role.ID, role.Name, role.Scope, role.IsActive, role.IsSystem))
 }
 
 func (h *Handler) Update(c *gin.Context) {
@@ -64,7 +64,7 @@ func (h *Handler) Update(c *gin.Context) {
 		httpx.WriteError(c, http.StatusInternalServerError, "INTERNAL", "internal error")
 		return
 	}
-	c.JSON(http.StatusOK, roleDTO(role.ID, role.Name, role.Scope, role.IsActive))
+	c.JSON(http.StatusOK, roleDTO(role.ID, role.Name, role.Scope, role.IsActive, role.IsSystem))
 }
 
 func (h *Handler) Delete(c *gin.Context) {
@@ -103,7 +103,7 @@ func (h *Handler) ReplacePermissions(c *gin.Context) {
 		writeRoleError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, RolePermissionsResponse{Role: roleDTO(role.ID, role.Name, role.Scope, role.IsActive), Permissions: keys})
+	c.JSON(http.StatusOK, RolePermissionsResponse{Role: roleDTO(role.ID, role.Name, role.Scope, role.IsActive, role.IsSystem), Permissions: keys})
 }
 
 func (h *Handler) List(c *gin.Context) {
@@ -117,7 +117,7 @@ func (h *Handler) List(c *gin.Context) {
 	for _, access := range roles {
 		role := access.Role
 		data = append(data, RoleAccessDTO{
-			RoleDTO:     roleDTO(role.ID, role.Name, role.Scope, role.IsActive),
+			RoleDTO:     roleDTO(role.ID, role.Name, role.Scope, role.IsActive, role.IsSystem),
 			Permissions: access.Permissions, UserCount: access.UserCount,
 		})
 	}

@@ -26,4 +26,6 @@ type Filter struct {
 
 type Reader interface {
 	List(ctx context.Context, q database.Querier, tenantID uuid.UUID, filter Filter) ([]domain.EventRow, int, error)
+	Verify(ctx context.Context, q database.Querier, tenantID uuid.UUID, from, to *string) (int, *uuid.UUID, error)
+	Export(ctx context.Context, q database.Querier, tenantID uuid.UUID, filter Filter) ([]byte, error)
 }
