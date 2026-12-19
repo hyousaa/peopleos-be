@@ -10,7 +10,8 @@ fi
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 FE_DIR="${FE_DIR:-$(cd "$ROOT/../peopleos-fe" && pwd)}"
-DATABASE_URL="${DATABASE_URL:-postgres://peopleos:peopleos_dev@localhost:5432/peopleos?sslmode=disable}"
+ADMIN_DATABASE_URL="${ADMIN_DATABASE_URL:-postgres://peopleos:peopleos_dev@localhost:5432/peopleos?sslmode=disable}"
+DATABASE_URL="${DATABASE_URL:-postgres://peopleos_app:peopleos_dev@localhost:5432/peopleos?sslmode=disable}"
 API_PORT="${API_PORT:-8080}"
 WEB_PORT="${WEB_PORT:-4173}"
 BIN_DIR="$(mktemp -d)"
@@ -37,8 +38,8 @@ export DATABASE_URL
 go build -o "$BIN_DIR/api" ./cmd/api
 go build -o "$BIN_DIR/migrate" ./cmd/migrate
 go build -o "$BIN_DIR/seed" ./cmd/seed
-"$BIN_DIR/migrate" up
-"$BIN_DIR/seed"
+DATABASE_URL="$ADMIN_DATABASE_URL" "$BIN_DIR/migrate" up
+DATABASE_URL="$ADMIN_DATABASE_URL" "$BIN_DIR/seed"
 
 APP_ENV=demo COOKIE_SECURE=false RATE_BURST=120 HTTP_ADDR=":$API_PORT" "$BIN_DIR/api" >"$BIN_DIR/api.log" 2>&1 &
 API_PID=$!

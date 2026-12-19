@@ -23,7 +23,7 @@ db-down:
 	docker compose down
 
 migrate-up:
-	go run ./cmd/migrate up
+	DATABASE_URL="$${ADMIN_DATABASE_URL:-$${DATABASE_URL}}" go run ./cmd/migrate up
 
 lint:
 	golangci-lint run ./...

@@ -52,12 +52,14 @@ Go 1.27.5+, Docker + Docker Compose, `golangci-lint@2.15.0` (pinned via `mise`),
 
 ```bash
 cp .env.example .env
-# set DATABASE_URL and SEED_PASSWORD in .env
+# export ADMIN_DATABASE_URL (owner), DATABASE_URL (app role) and SEED_PASSWORD
 docker compose up -d db
-go run ./cmd/migrate up
-SEED_PASSWORD='...' go run ./cmd/seed
+make migrate-up
+DATABASE_URL="$ADMIN_DATABASE_URL" SEED_PASSWORD='...' go run ./cmd/seed
 make check
 ```
+
+The API connects as `peopleos_app`, which has no `UPDATE` or `DELETE` on `audit_logs` (ADR-0005, DEC-067). Migrations and seeding use the owner role in `ADMIN_DATABASE_URL`.
 
 With the demo stack running, `make perf` runs the Go smoke for 60 s at 50 rps across four read endpoints and writes `/tmp/peopleos-perf.json`; it asserts p95 < 500 ms and under 1% errors. It is a baseline, not a capacity test.
 
