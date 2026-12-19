@@ -22,9 +22,9 @@ func NewReader(repo port.Reader, scopes authport.ScopeReader) *Reader {
 	return &Reader{repo: repo, scopes: scopes}
 }
 
-func (r *Reader) Verify(ctx context.Context, q database.Querier, tenantID, actorID uuid.UUID, from, to *string) (int, *uuid.UUID, error) {
+func (r *Reader) Verify(ctx context.Context, q database.Querier, tenantID, actorID uuid.UUID, from, to *string) (int, int, *uuid.UUID, error) {
 	if err := r.requireTenantScope(ctx, tenantID, actorID); err != nil {
-		return 0, nil, err
+		return 0, 0, nil, err
 	}
 	return r.repo.Verify(ctx, q, tenantID, from, to)
 }

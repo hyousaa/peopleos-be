@@ -42,12 +42,12 @@ func TestAuditChainDetectsTampering(t *testing.T) {
 	}
 
 	reader := auditpostgres.NewReader()
-	checked, broken, err := reader.Verify(ctx, h.Pool, tenant, nil, nil)
+	checked, unchained, broken, err := reader.Verify(ctx, h.Pool, tenant, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if checked != 2 || broken != nil {
-		t.Fatalf("checked = %d broken = %v", checked, broken)
+	if checked != 2 || unchained != 0 || broken != nil {
+		t.Fatalf("checked = %d unchained = %d broken = %v", checked, unchained, broken)
 	}
 
 	rows, err := h.Pool.Query(ctx, `SELECT id, prev_hash, entry_hash FROM audit_logs WHERE tenant_id = $1 ORDER BY chain_seq`, tenant)
@@ -78,12 +78,25 @@ func TestAuditChainDetectsTampering(t *testing.T) {
 	if _, err := h.Pool.Exec(ctx, `UPDATE audit_logs SET after_value = '{"value":"tampered"}'::jsonb WHERE id = $1`, second); err != nil {
 		t.Fatal(err)
 	}
-	checked, broken, err = reader.Verify(ctx, h.Pool, tenant, nil, nil)
+	checked, _, broken, err = reader.Verify(ctx, h.Pool, tenant, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if checked != 1 || broken == nil || *broken != second {
-		t.Fatalf("tamper not detected: checked=%d broken=%v", checked, broken)
+		t.Fatalf("tamper not detected: checked=%d unchained=%d broken=%v", checked, unchained, broken)
+	}
+
+	legacyTenant := uuid.New()
+	mustExec(t, h, `INSERT INTO tenants (id, name) VALUES ($1, $2)`, legacyTenant, "legacy tenant")
+	if _, err := h.Pool.Exec(ctx, `INSERT INTO audit_logs (id, tenant_id, action, entity_type) VALUES ($1, $2, 'legacy.event', 'employee')`, uuid.New(), legacyTenant); err != nil {
+		t.Fatal(err)
+	}
+	checked, unchained, broken, err = reader.Verify(ctx, h.Pool, legacyTenant, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if checked != 0 || unchained != 1 || broken != nil {
+		t.Fatalf("unchained reporting: checked=%d unchained=%d broken=%v", checked, unchained, broken)
 	}
 }
 

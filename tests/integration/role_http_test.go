@@ -109,3 +109,41 @@ func TestRoleAuditWritten(t *testing.T) {
 		t.Fatalf("role.created audit rows = %d", count)
 	}
 }
+
+func TestRoleRenameAndDelete(t *testing.T) {
+	f := newPermissionFixture(t)
+	grantRolePermissions(t, f, f.userA, "role:update")
+	id := uuid.New()
+	if _, err := f.pool.Exec(context.Background(), `INSERT INTO roles (id, tenant_id, name, scope, is_system) VALUES ($1, $2, 'Rename Me', 'department', false)`, id, f.tenantA); err != nil {
+		t.Fatal(err)
+	}
+	rec := roleRequest(t, f, http.MethodPatch, "/api/v1/roles/"+id.String(), `{"name":"Renamed"}`, f.userA)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("rename = %d body = %s", rec.Code, rec.Body.String())
+	}
+	if rec := roleRequest(t, f, http.MethodDelete, "/api/v1/roles/"+id.String(), "", f.userA); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete = %d body = %s", rec.Code, rec.Body.String())
+	}
+	var count int
+	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM audit_logs WHERE action IN ('role.updated','role.deleted')`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 2 {
+		t.Fatalf("role audit rows = %d", count)
+	}
+}
+
+func TestSystemRoleCannotBeUpdatedOrRewritten(t *testing.T) {
+	f := newPermissionFixture(t)
+	grantRolePermissions(t, f, f.userA, "role:update")
+	id := uuid.New()
+	if _, err := f.pool.Exec(context.Background(), `INSERT INTO roles (id, tenant_id, name, scope, is_system) VALUES ($1, $2, $3, 'tenant', true)`, id, f.tenantA, "System Update "+id.String()); err != nil {
+		t.Fatal(err)
+	}
+	if rec := roleRequest(t, f, http.MethodPatch, "/api/v1/roles/"+id.String(), `{"is_active":false}`, f.userA); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "ROLE_SYSTEM") {
+		t.Fatalf("patch system = %d body = %s", rec.Code, rec.Body.String())
+	}
+	if rec := roleRequest(t, f, http.MethodPut, "/api/v1/roles/"+id.String()+"/permissions", `{"permissions":["role:read"]}`, f.userA); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "ROLE_SYSTEM") {
+		t.Fatalf("permissions system = %d body = %s", rec.Code, rec.Body.String())
+	}
+}

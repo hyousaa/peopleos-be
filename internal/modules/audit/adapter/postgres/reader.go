@@ -57,7 +57,16 @@ func (r *Reader) List(ctx context.Context, q database.Querier, tenantID uuid.UUI
 	return events, total, rows.Err()
 }
 
-func (r *Reader) Verify(ctx context.Context, q database.Querier, tenantID uuid.UUID, from, to *string) (int, *uuid.UUID, error) {
+func (r *Reader) Verify(ctx context.Context, q database.Querier, tenantID uuid.UUID, from, to *string) (int, int, *uuid.UUID, error) {
+	var unchained int
+	if err := q.QueryRow(ctx, `
+		SELECT count(*) FROM audit_logs
+		WHERE tenant_id = $1 AND entry_hash IS NULL
+		  AND ($2::timestamptz IS NULL OR occurred_at >= $2)
+		  AND ($3::timestamptz IS NULL OR occurred_at <= $3)
+	`, tenantID, from, to).Scan(&unchained); err != nil {
+		return 0, 0, nil, err
+	}
 	rows, err := q.Query(ctx, `
 		SELECT id, actor_user_id, action, entity_type, entity_id, before_value, after_value, request_id, host(ip), occurred_at, prev_hash, entry_hash
 		FROM audit_logs
@@ -67,7 +76,7 @@ func (r *Reader) Verify(ctx context.Context, q database.Querier, tenantID uuid.U
 		ORDER BY chain_seq
 	`, tenantID, from, to)
 	if err != nil {
-		return 0, nil, err
+		return 0, unchained, nil, err
 	}
 	defer rows.Close()
 
@@ -79,14 +88,14 @@ func (r *Reader) Verify(ctx context.Context, q database.Querier, tenantID uuid.U
 		var entry string
 		if err := rows.Scan(&row.ID, &row.ActorUserID, &row.Action, &row.EntityType, &row.EntityID,
 			&row.Before, &row.After, &row.RequestID, &row.IP, &row.OccurredAt, &prev, &entry); err != nil {
-			return checked, nil, err
+			return checked, unchained, nil, err
 		}
 		expectedPrev := ""
 		if prev != nil {
 			expectedPrev = *prev
 		}
 		if expectedPrev != previous {
-			return checked, &row.ID, nil
+			return checked, unchained, &row.ID, nil
 		}
 		canonical, err := canonicalBytes(row.ID.String(), domain.Event{
 			TenantID: tenantID, Action: row.Action, EntityType: row.EntityType,
@@ -94,15 +103,15 @@ func (r *Reader) Verify(ctx context.Context, q database.Querier, tenantID uuid.U
 			RequestID: stringValue(row.RequestID), IP: parseIP(row.IP),
 		}, row.OccurredAt, row.Before, row.After)
 		if err != nil {
-			return checked, nil, err
+			return checked, unchained, nil, err
 		}
 		if domain.Digest(previous, canonical) != entry {
-			return checked, &row.ID, nil
+			return checked, unchained, &row.ID, nil
 		}
 		previous = entry
 		checked++
 	}
-	return checked, nil, rows.Err()
+	return checked, unchained, nil, rows.Err()
 }
 
 func (r *Reader) Export(ctx context.Context, q database.Querier, tenantID uuid.UUID, filter port.Filter) ([]byte, error) {

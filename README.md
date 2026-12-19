@@ -36,7 +36,7 @@ internal/app/        composition root, middleware, route inventory
 internal/platform/   config, database, httpx, logging, clock, ids, password, requestctx, ratelimit, telemetry
 internal/shared/     shared error type
 internal/modules/    identity, authorization, audit, organization, employee, workflow, request, leave, notification, dashboard
-migrations/          goose migrations 0001 through 0008
+migrations/          goose migrations 0001 through 0010
 tests/               integration, tenant isolation, shared harness
 perf/                Go performance smoke
 scripts/             demo.sh, demo-container.sh, check-secrets.sh
@@ -58,6 +58,8 @@ go run ./cmd/migrate up
 SEED_PASSWORD='...' go run ./cmd/seed
 make check
 ```
+
+With the demo stack running, `make perf` runs the Go smoke for 60 s at 50 rps across four read endpoints and writes `/tmp/peopleos-perf.json`; it asserts p95 < 500 ms and under 1% errors. It is a baseline, not a capacity test.
 
 ## Limits
 

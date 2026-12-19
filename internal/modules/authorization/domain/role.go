@@ -18,7 +18,7 @@ type RoleAccess struct {
 }
 
 type Permission struct {
-	Resource string
-	Action   string
-	Key      string
+	Resource string `json:"resource"`
+	Action   string `json:"action"`
+	Key      string `json:"key"`
 }

@@ -2,7 +2,7 @@ TEST_DATABASE_URL ?= postgres://peopleos:peopleos_dev@localhost:5432/peopleos_te
 TEST_ISOLATION_DATABASE_URL ?= postgres://peopleos:peopleos_dev@localhost:5432/peopleos_iso_test?sslmode=disable
 export TEST_DATABASE_URL TEST_ISOLATION_DATABASE_URL
 
-.PHONY: build test-unit test-integration test-isolation db-up db-down migrate-up check lint vuln secrets demo demo-container demo-down
+.PHONY: build test-unit test-integration test-isolation db-up db-down migrate-up check lint vuln secrets demo demo-container demo-down perf
 
 build:
 	go build ./...
@@ -47,3 +47,6 @@ demo-container:
 
 demo-down:
 	docker compose down
+
+perf:
+	go run ./perf/smoke.go -url http://localhost:8080 -rate 50 -duration 60s -out /tmp/peopleos-perf.json

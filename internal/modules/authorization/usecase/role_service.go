@@ -35,6 +35,9 @@ func (s *RoleService) List(ctx context.Context, q database.Querier, tenantID uui
 		if err != nil {
 			return nil, err
 		}
+		if permissions == nil {
+			permissions = []string{}
+		}
 		count, err := s.repo.CountUserAssignments(ctx, q, tenantID, role.ID)
 		if err != nil {
 			return nil, err
@@ -63,6 +66,9 @@ func (s *RoleService) Update(ctx context.Context, tenantID, id uuid.UUID, name *
 		role, err = s.repo.Get(ctx, q, tenantID, id)
 		if err != nil {
 			return err
+		}
+		if role.IsSystem {
+			return domain.ErrRoleSystem
 		}
 		if name != nil {
 			if err := s.repo.Rename(ctx, q, tenantID, id, *name); err != nil {
@@ -114,6 +120,9 @@ func (s *RoleService) ReplacePermissions(ctx context.Context, tenantID, id uuid.
 		role, err = s.repo.Get(ctx, q, tenantID, id)
 		if err != nil {
 			return err
+		}
+		if role.IsSystem {
+			return domain.ErrRoleSystem
 		}
 		byKey, err := permissionIDs(ctx, q)
 		if err != nil {

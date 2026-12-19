@@ -26,6 +26,7 @@ func main() {
 	password := flag.String("password", "demo-pass-123", "seed password")
 	rate := flag.Int("rate", 50, "requests per second")
 	duration := flag.Duration("duration", 2*time.Minute, "run duration")
+	out := flag.String("out", "", "write the summary as JSON to this file")
 	flag.Parse()
 
 	clients := make([]*http.Client, 10)
@@ -48,7 +49,12 @@ func main() {
 	defer ticker.Stop()
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, 100)
-	paths := []string{"/api/v1/approvals/pending", "/api/v1/employees?per_page=20"}
+	paths := []string{
+		"/api/v1/approvals/pending",
+		"/api/v1/employees?per_page=20",
+		"/api/v1/dashboard/summary",
+		"/api/v1/notifications",
+	}
 
 	for i := 0; ; i++ {
 		if time.Now().After(deadline) {
@@ -91,7 +97,15 @@ func main() {
 		p95 = latencies[int(float64(len(latencies))*0.95)-1]
 	}
 	rateErr := float64(errorsCount) / float64(total) * 100
-	fmt.Printf("requests=%d errors=%d error_rate=%.2f%% p95_ms=%d\n", total, errorsCount, rateErr, p95.Milliseconds())
+	summary := fmt.Sprintf("requests=%d errors=%d error_rate=%.2f%% p95_ms=%d\n", total, errorsCount, rateErr, p95.Milliseconds())
+	fmt.Print(summary)
+	if *out != "" {
+		payload := map[string]any{"requests": total, "errors": errorsCount, "error_rate": rateErr, "p95_ms": p95.Milliseconds(), "rate": *rate, "duration": duration.String()}
+		encoded, _ := json.MarshalIndent(payload, "", "  ")
+		if err := os.WriteFile(*out, encoded, 0o644); err != nil {
+			fmt.Fprintf(os.Stderr, "write summary: %v\n", err)
+		}
+	}
 	if p95 >= 500*time.Millisecond || rateErr >= 1 {
 		os.Exit(1)
 	}

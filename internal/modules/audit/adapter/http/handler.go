@@ -79,7 +79,7 @@ func (h *Handler) Verify(c *gin.Context) {
 	from := optionalTime(c, "from")
 	to := optionalTime(c, "to")
 	principal, _ := requestctx.Get(c.Request.Context())
-	checked, brokenAt, err := h.reader.Verify(c.Request.Context(), h.db, principal.TenantID, principal.UserID, from, to)
+	checked, unchained, brokenAt, err := h.reader.Verify(c.Request.Context(), h.db, principal.TenantID, principal.UserID, from, to)
 	switch {
 	case errors.Is(err, port.ErrForbidden):
 		httpx.WriteError(c, http.StatusForbidden, "FORBIDDEN", "audit read requires tenant scope")
@@ -88,7 +88,7 @@ func (h *Handler) Verify(c *gin.Context) {
 		httpx.WriteError(c, http.StatusInternalServerError, "INTERNAL", "internal error")
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"checked": checked, "ok": brokenAt == nil, "broken_at": brokenAt})
+	c.JSON(http.StatusOK, gin.H{"checked": checked, "unchained": unchained, "ok": brokenAt == nil, "broken_at": brokenAt})
 }
 
 func (h *Handler) Export(c *gin.Context) {

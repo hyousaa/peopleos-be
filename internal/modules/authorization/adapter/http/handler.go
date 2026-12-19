@@ -57,7 +57,7 @@ func (h *Handler) Update(c *gin.Context) {
 	principal, _ := requestctx.Get(c.Request.Context())
 	role, err := h.roles.Update(c.Request.Context(), principal.TenantID, id, req.Name, req.IsActive, principal.UserID, c.GetString("request_id"), net.ParseIP(c.ClientIP()))
 	switch {
-	case errors.Is(err, domain.ErrRoleNotFound), errors.Is(err, domain.ErrRoleExists):
+	case errors.Is(err, domain.ErrRoleNotFound), errors.Is(err, domain.ErrRoleExists), errors.Is(err, domain.ErrRoleSystem):
 		writeRoleError(c, err)
 		return
 	case err != nil:
@@ -135,7 +135,7 @@ func writeRoleError(c *gin.Context, err error) {
 	case errors.Is(err, domain.ErrRoleInUse):
 		httpx.WriteError(c, http.StatusConflict, "ROLE_IN_USE", "role is assigned to users")
 	case errors.Is(err, domain.ErrRoleSystem):
-		httpx.WriteError(c, http.StatusConflict, "ROLE_SYSTEM", "system role cannot be deleted")
+		httpx.WriteError(c, http.StatusConflict, "ROLE_SYSTEM", "system role is managed by the seed")
 	case errors.Is(err, domain.ErrRoleNotFound):
 		httpx.WriteError(c, http.StatusNotFound, "ROLE_NOT_FOUND", "role not found")
 	default:
