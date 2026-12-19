@@ -18,7 +18,8 @@ services:
 
   migrate:
     build: .
-    command: ["/app/migrate", "up"]
+    entrypoint: ["/app/migrate"]
+    command: ["up"]
     environment:
       DATABASE_URL: postgres://peopleos:peopleos_dev@db:5432/peopleos?sslmode=disable
       APP_ENV: demo
@@ -29,7 +30,7 @@ services:
 
   seed:
     build: .
-    command: ["/app/seed"]
+    entrypoint: ["/app/seed"]
     environment:
       DATABASE_URL: postgres://peopleos:peopleos_dev@db:5432/peopleos?sslmode=disable
       SEED_PASSWORD: ${SEED_PASSWORD:-}

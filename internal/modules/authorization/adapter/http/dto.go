@@ -36,6 +36,16 @@ type PermissionListResponse struct {
 	Permissions []domain.Permission `json:"permissions"`
 }
 
+type RoleAccessDTO struct {
+	RoleDTO
+	Permissions []string `json:"permissions"`
+	UserCount   int      `json:"user_count"`
+}
+
+type RoleListResponse struct {
+	Data []RoleAccessDTO `json:"data"`
+}
+
 func roleDTO(id uuid.UUID, name, scope string, isActive bool) RoleDTO {
 	return RoleDTO{ID: id, Name: name, Scope: scope, IsActive: isActive}
 }

@@ -24,6 +24,26 @@ func NewRoleService(repo port.RoleRepository, auditor auditport.Writer, tx datab
 	return &RoleService{repo: repo, auditor: auditor, tx: tx}
 }
 
+func (s *RoleService) List(ctx context.Context, q database.Querier, tenantID uuid.UUID) ([]domain.RoleAccess, error) {
+	roles, err := s.repo.List(ctx, q, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]domain.RoleAccess, 0, len(roles))
+	for _, role := range roles {
+		permissions, err := s.repo.PermissionsForRole(ctx, q, tenantID, role.ID)
+		if err != nil {
+			return nil, err
+		}
+		count, err := s.repo.CountUserAssignments(ctx, q, tenantID, role.ID)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, domain.RoleAccess{Role: role, Permissions: permissions, UserCount: count})
+	}
+	return result, nil
+}
+
 func (s *RoleService) Create(ctx context.Context, tenantID uuid.UUID, name, scope string, actorID uuid.UUID, requestID string, ip net.IP) (domain.Role, error) {
 	var role domain.Role
 	err := s.tx.WithinTx(ctx, func(q database.Querier) error {

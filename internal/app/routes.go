@@ -25,6 +25,7 @@ var inventory = []RouteInfo{
 	{Method: "POST", Path: "/api/v1/auth/password-reset", Public: true},
 	{Method: "POST", Path: "/api/v1/auth/password-reset/confirm", Public: true},
 	{Method: "GET", Path: "/api/v1/me", AuthRequired: true},
+	{Method: "GET", Path: "/api/v1/roles", AuthRequired: true, Permission: "role:read"},
 	{Method: "POST", Path: "/api/v1/roles", AuthRequired: true, Permission: "role:create"},
 	{Method: "PATCH", Path: "/api/v1/roles/:id", AuthRequired: true, Permission: "role:update"},
 	{Method: "DELETE", Path: "/api/v1/roles/:id", AuthRequired: true, Permission: "role:update"},
@@ -111,6 +112,8 @@ func routeHandler(route RouteInfo, deps *Dependencies) gin.HandlerFunc {
 		return deps.Handler.ConfirmReset
 	case route.Path == "/api/v1/me":
 		return deps.Handler.Me
+	case route.Path == "/api/v1/roles" && route.Method == "GET":
+		return deps.RoleHandler.List
 	case route.Path == "/api/v1/roles" && route.Method == "POST":
 		return deps.RoleHandler.Create
 	case route.Path == "/api/v1/roles/:id" && route.Method == "PATCH":

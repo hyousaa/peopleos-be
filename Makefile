@@ -2,7 +2,7 @@ TEST_DATABASE_URL ?= postgres://peopleos:peopleos_dev@localhost:5432/peopleos_te
 TEST_ISOLATION_DATABASE_URL ?= postgres://peopleos:peopleos_dev@localhost:5432/peopleos_iso_test?sslmode=disable
 export TEST_DATABASE_URL TEST_ISOLATION_DATABASE_URL
 
-.PHONY: build test-unit test-integration test-isolation db-up db-down migrate-up check lint vuln secrets demo demo-down
+.PHONY: build test-unit test-integration test-isolation db-up db-down migrate-up check lint vuln secrets demo demo-container demo-down
 
 build:
 	go build ./...
@@ -41,6 +41,9 @@ demo:
 
 demo-local:
 	./scripts/demo.sh
+
+demo-container:
+	./scripts/demo-container.sh
 
 demo-down:
 	docker compose down

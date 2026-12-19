@@ -10,16 +10,18 @@ import (
 
 	"github.com/hyousaa/peopleos-be/internal/modules/authorization/domain"
 	"github.com/hyousaa/peopleos-be/internal/modules/authorization/usecase"
+	"github.com/hyousaa/peopleos-be/internal/platform/database"
 	"github.com/hyousaa/peopleos-be/internal/platform/httpx"
 	"github.com/hyousaa/peopleos-be/internal/platform/requestctx"
 )
 
 type Handler struct {
 	roles *usecase.RoleService
+	db    database.Querier
 }
 
-func NewHandler(roles *usecase.RoleService) *Handler {
-	return &Handler{roles: roles}
+func NewHandler(roles *usecase.RoleService, db database.Querier) *Handler {
+	return &Handler{roles: roles, db: db}
 }
 
 func (h *Handler) Create(c *gin.Context) {
@@ -102,6 +104,24 @@ func (h *Handler) ReplacePermissions(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, RolePermissionsResponse{Role: roleDTO(role.ID, role.Name, role.Scope, role.IsActive), Permissions: keys})
+}
+
+func (h *Handler) List(c *gin.Context) {
+	principal, _ := requestctx.Get(c.Request.Context())
+	roles, err := h.roles.List(c.Request.Context(), h.db, principal.TenantID)
+	if err != nil {
+		httpx.WriteError(c, http.StatusInternalServerError, "INTERNAL", "internal error")
+		return
+	}
+	data := make([]RoleAccessDTO, 0, len(roles))
+	for _, access := range roles {
+		role := access.Role
+		data = append(data, RoleAccessDTO{
+			RoleDTO:     roleDTO(role.ID, role.Name, role.Scope, role.IsActive),
+			Permissions: access.Permissions, UserCount: access.UserCount,
+		})
+	}
+	c.JSON(http.StatusOK, RoleListResponse{Data: data})
 }
 
 func (h *Handler) Permissions(c *gin.Context) {

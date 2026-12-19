@@ -1,0 +1,8 @@
+FROM alpine:3.20
+RUN apk add --no-cache ca-certificates && adduser -D -u 10001 peopleos
+WORKDIR /app
+COPY dist/api dist/migrate dist/seed /app/
+USER peopleos
+ENV HTTP_ADDR=:8080
+EXPOSE 8080
+ENTRYPOINT ["/app/api"]

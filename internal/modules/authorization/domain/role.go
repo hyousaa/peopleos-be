@@ -11,6 +11,12 @@ type Role struct {
 	IsSystem bool
 }
 
+type RoleAccess struct {
+	Role        Role
+	Permissions []string
+	UserCount   int
+}
+
 type Permission struct {
 	Resource string
 	Action   string
