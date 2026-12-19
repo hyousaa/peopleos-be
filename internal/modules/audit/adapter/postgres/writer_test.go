@@ -26,8 +26,12 @@ func (q *captureQuerier) Query(context.Context, string, ...any) (pgx.Rows, error
 }
 
 func (q *captureQuerier) QueryRow(context.Context, string, ...any) pgx.Row {
-	panic("unused")
+	return emptyRow{}
 }
+
+type emptyRow struct{}
+
+func (emptyRow) Scan(...any) error { return pgx.ErrNoRows }
 
 func TestWriterMarshalsPayloads(t *testing.T) {
 	q := &captureQuerier{}
@@ -43,7 +47,7 @@ func TestWriterMarshalsPayloads(t *testing.T) {
 	if err := NewWriter(clk).Write(context.Background(), q, event); err != nil {
 		t.Fatal(err)
 	}
-	if len(q.args) != 11 {
+	if len(q.args) != 13 {
 		t.Fatalf("args = %d", len(q.args))
 	}
 	if !q.args[2].(time.Time).Equal(clk.Now()) {
@@ -51,5 +55,8 @@ func TestWriterMarshalsPayloads(t *testing.T) {
 	}
 	if string(q.args[7].([]byte)) != `{"state":"active"}` {
 		t.Fatalf("before = %s", q.args[7])
+	}
+	if q.args[12].(string) == "" {
+		t.Fatal("entry hash missing")
 	}
 }
