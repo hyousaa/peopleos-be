@@ -97,7 +97,7 @@ func (h *Handler) Pending(c *gin.Context) {
 	for _, task := range tasks {
 		data = append(data, PendingTaskDTO{
 			TaskDTO: taskDTO(task.Task), RequestType: task.RequestType,
-			Requester: task.Requester, Subject: task.Subject, CreatedAt: task.CreatedAt,
+			Requester: task.Requester, RequesterName: task.RequesterName, Subject: task.Subject, CreatedAt: task.CreatedAt,
 		})
 	}
 	c.JSON(http.StatusOK, PendingListResponse{Data: data})

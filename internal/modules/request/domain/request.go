@@ -45,10 +45,11 @@ type Task struct {
 
 type PendingTask struct {
 	Task
-	RequestType string
-	Requester   uuid.UUID
-	Subject     *uuid.UUID
-	CreatedAt   time.Time
+	RequestType   string
+	Requester     uuid.UUID
+	RequesterName string
+	Subject       *uuid.UUID
+	CreatedAt     time.Time
 }
 
 type Transition struct {

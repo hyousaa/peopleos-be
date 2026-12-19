@@ -210,9 +210,10 @@ func (r *Repository) GetTask(ctx context.Context, q database.Querier, tenantID, 
 func (r *Repository) PendingTasks(ctx context.Context, q database.Querier, tenantID, approverID uuid.UUID) ([]domain.PendingTask, error) {
 	rows, err := q.Query(ctx, `
 		SELECT t.id, t.tenant_id, t.instance_id, t.step_order, t.approver_employee_id, t.status::text, t.version, t.decided_at,
-			wi.request_type::text, wi.requester_employee_id, wi.subject_employee_id, wi.created_at
+			wi.request_type::text, wi.requester_employee_id, e.full_name, wi.subject_employee_id, wi.created_at
 		FROM approval_tasks t
 		JOIN workflow_instances wi ON wi.tenant_id = t.tenant_id AND wi.id = t.instance_id
+		JOIN employees e ON e.tenant_id = wi.tenant_id AND e.id = wi.requester_employee_id
 		WHERE t.tenant_id = $1 AND t.approver_employee_id = $2 AND t.status = 'pending' AND wi.status = 'in_review'
 		ORDER BY t.step_order, wi.created_at
 	`, tenantID, approverID)
@@ -224,7 +225,7 @@ func (r *Repository) PendingTasks(ctx context.Context, q database.Querier, tenan
 	for rows.Next() {
 		var task domain.PendingTask
 		if err := rows.Scan(&task.ID, &task.TenantID, &task.InstanceID, &task.StepOrder, &task.ApproverEmployeeID,
-			&task.Status, &task.Version, &task.DecidedAt, &task.RequestType, &task.Requester, &task.Subject, &task.CreatedAt); err != nil {
+			&task.Status, &task.Version, &task.DecidedAt, &task.RequestType, &task.Requester, &task.RequesterName, &task.Subject, &task.CreatedAt); err != nil {
 			return nil, err
 		}
 		tasks = append(tasks, task)

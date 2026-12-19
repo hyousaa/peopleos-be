@@ -46,10 +46,11 @@ type TaskDTO struct {
 
 type PendingTaskDTO struct {
 	TaskDTO
-	RequestType string     `json:"request_type"`
-	Requester   uuid.UUID  `json:"requester_employee_id"`
-	Subject     *uuid.UUID `json:"subject_employee_id"`
-	CreatedAt   time.Time  `json:"created_at"`
+	RequestType   string     `json:"request_type"`
+	Requester     uuid.UUID  `json:"requester_employee_id"`
+	RequesterName string     `json:"requester_name"`
+	Subject       *uuid.UUID `json:"subject_employee_id"`
+	CreatedAt     time.Time  `json:"created_at"`
 }
 
 type TransitionDTO struct {
