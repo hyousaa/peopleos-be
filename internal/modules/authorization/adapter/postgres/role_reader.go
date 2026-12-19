@@ -68,6 +68,15 @@ func (r *RoleReader) RolesForUsers(ctx context.Context, tenantID uuid.UUID, user
 	return result, rows.Err()
 }
 
+func (r *RoleReader) AssignRoles(ctx context.Context, q database.Querier, tenantID, userID uuid.UUID, roleIDs []uuid.UUID) error {
+	for _, roleID := range roleIDs {
+		if _, err := q.Exec(ctx, `INSERT INTO user_roles (tenant_id, user_id, role_id) VALUES ($1, $2, $3)`, tenantID, userID, roleID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (r *RoleReader) PermissionsForUser(ctx context.Context, tenantID, userID uuid.UUID) ([]string, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT DISTINCT p.resource || ':' || p.action

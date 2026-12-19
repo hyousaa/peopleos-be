@@ -19,4 +19,5 @@ type RoleRepository interface {
 	ReplacePermissions(ctx context.Context, q database.Querier, tenantID, id uuid.UUID, permissionIDs []uuid.UUID) error
 	PermissionsForRole(ctx context.Context, q database.Querier, tenantID, id uuid.UUID) ([]string, error)
 	CountUserAssignments(ctx context.Context, q database.Querier, tenantID, id uuid.UUID) (int, error)
+	PermissionIDs(ctx context.Context, q database.Querier) (map[string]uuid.UUID, error)
 }

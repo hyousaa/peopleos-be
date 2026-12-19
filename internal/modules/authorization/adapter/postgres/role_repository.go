@@ -97,6 +97,24 @@ func (r *RoleRepository) PermissionsForRole(ctx context.Context, q database.Quer
 	return keys, rows.Err()
 }
 
+func (r *RoleRepository) PermissionIDs(ctx context.Context, q database.Querier) (map[string]uuid.UUID, error) {
+	rows, err := q.Query(ctx, `SELECT id, resource || ':' || action FROM permissions`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := map[string]uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		var key string
+		if err := rows.Scan(&id, &key); err != nil {
+			return nil, err
+		}
+		result[key] = id
+	}
+	return result, rows.Err()
+}
+
 func (r *RoleRepository) CountUserAssignments(ctx context.Context, q database.Querier, tenantID, id uuid.UUID) (int, error) {
 	var count int
 	err := q.QueryRow(ctx, `SELECT count(*) FROM user_roles WHERE tenant_id = $1 AND role_id = $2`, tenantID, id).Scan(&count)

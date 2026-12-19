@@ -79,10 +79,8 @@ func (s *UserService) Create(ctx context.Context, tenantID uuid.UUID, employeeID
 		if err := s.employees.LinkUser(ctx, q, tenantID, employeeID, user.ID); err != nil {
 			return err
 		}
-		for _, roleID := range roleIDs {
-			if _, err := q.Exec(ctx, `INSERT INTO user_roles (tenant_id, user_id, role_id) VALUES ($1, $2, $3)`, tenantID, user.ID, roleID); err != nil {
-				return err
-			}
+		if err := s.roles.AssignRoles(ctx, q, tenantID, user.ID, roleIDs); err != nil {
+			return err
 		}
 		actor, entity := actorID, user.ID
 		return s.auditor.Write(ctx, q, auditdomain.Event{

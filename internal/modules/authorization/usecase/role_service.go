@@ -124,7 +124,7 @@ func (s *RoleService) ReplacePermissions(ctx context.Context, tenantID, id uuid.
 		if role.IsSystem {
 			return domain.ErrRoleSystem
 		}
-		byKey, err := permissionIDs(ctx, q)
+		byKey, err := s.repo.PermissionIDs(ctx, q)
 		if err != nil {
 			return err
 		}
@@ -146,24 +146,6 @@ func (s *RoleService) ReplacePermissions(ctx context.Context, tenantID, id uuid.
 		return s.audit(ctx, q, tenantID, actorID, "role.permissions_replaced", id, requestID, ip)
 	})
 	return role, granted, err
-}
-
-func permissionIDs(ctx context.Context, q database.Querier) (map[string]uuid.UUID, error) {
-	rows, err := q.Query(ctx, `SELECT id, resource || ':' || action FROM permissions`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	result := map[string]uuid.UUID{}
-	for rows.Next() {
-		var id uuid.UUID
-		var key string
-		if err := rows.Scan(&id, &key); err != nil {
-			return nil, err
-		}
-		result[key] = id
-	}
-	return result, rows.Err()
 }
 
 func (s *RoleService) audit(ctx context.Context, q database.Querier, tenantID, actorID uuid.UUID, action string, entityID uuid.UUID, requestID string, ip net.IP) error {
